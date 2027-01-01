@@ -218,6 +218,7 @@ class SyncRepository(
                 }
                 writeOperations += { batch ->
                     batch.set(ref, payload.filterValues { it != null }, SetOptions.merge())
+                    Unit
                 }
                 pushedCount++
             }
@@ -290,7 +291,10 @@ class SyncRepository(
             val books = firestore.collection("users").document(uid).collection("books").get().await()
             val annotations = firestore.collection("users").document(uid).collection("annotations").get().await()
             val deleteOperations = (books.documents + annotations.documents).map { document ->
-                { batch: WriteBatch -> batch.delete(document.reference) }
+                { batch: WriteBatch ->
+                    batch.delete(document.reference)
+                    Unit
+                }
             }
             commitInChunks(firestore, deleteOperations)
             Result.success(Unit)
@@ -367,6 +371,7 @@ class SyncRepository(
                 if (!remoteIds.contains(docId)) payload["createdAt"] = FieldValue.serverTimestamp()
                 writeOperations += { batch ->
                     batch.set(ref, payload, SetOptions.merge())
+                    Unit
                 }
             }
             mergedHighlights.forEach { hl ->
