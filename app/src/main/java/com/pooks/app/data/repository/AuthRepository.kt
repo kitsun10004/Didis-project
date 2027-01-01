@@ -111,11 +111,8 @@ class AuthRepository(private val context: Context) {
         val firebaseAuth = auth ?: return false
         if (firebaseAuth.currentUser != null) return true
         val activity = activityContext.findActivity() ?: return false
-        val clientId = try {
-            context.getString(R.string.default_web_client_id)
-        } catch (_: Exception) {
-            return false
-        }
+        val clientId = context.getString(R.string.default_web_client_id)
+            .takeIf { it.isNotBlank() } ?: return false
         val googleIdOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(true)
             .setServerClientId(clientId)
@@ -149,13 +146,10 @@ class AuthRepository(private val context: Context) {
         val activity = activityContext.findActivity() ?: return AuthResult.Error(
             "Unable to start Google Sign-In right now."
         )
-        val clientId = try {
-            context.getString(R.string.default_web_client_id)
-        } catch (_: Exception) {
-            return AuthResult.Error(
+        val clientId = context.getString(R.string.default_web_client_id)
+            .takeIf { it.isNotBlank() } ?: return AuthResult.Error(
                 "Google Sign-In is not configured yet. You can continue as a guest."
             )
-        }
 
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
         val request = GetCredentialRequest.Builder()
