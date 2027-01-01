@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   debug:
-    name: Build Triple Debug APK
+    name: Build Pooks Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -67,7 +67,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: triple-debug-apk
+          name: pooks-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
@@ -77,7 +77,7 @@ jobs:
         run: rm -f debug.keystore
 
   release:
-    name: Build Triple Release APK
+    name: Build Pooks Release APK
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
 
@@ -135,7 +135,7 @@ jobs:
         if: env.SKIP_RELEASE != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: triple-release-apk
+          name: pooks-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
