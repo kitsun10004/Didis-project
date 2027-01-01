@@ -393,6 +393,7 @@ class SyncRepository(
                 if (!remoteIds.contains(docId)) payload["createdAt"] = FieldValue.serverTimestamp()
                 writeOperations += { batch ->
                     batch.set(ref, payload, SetOptions.merge())
+                    Unit
                 }
             }
             commitInChunks(firestore, writeOperations)
