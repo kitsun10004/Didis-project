@@ -14,6 +14,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.WriteBatch
 import com.pooks.app.data.model.BookEntity
 import com.pooks.app.data.model.BookmarkEntity
 import com.pooks.app.data.model.HighlightEntity
@@ -182,7 +183,7 @@ class SyncRepository(
             libraryRepository.upsertBooks(mergedByKey.values.toList())
 
             // Push merged metadata to Firestore (never includes localFilePath or localCoverPath!)
-            val batch = firestore.batch()
+            val writeOperations = mutableListOf<(WriteBatch) -> Unit>()
             var pushedCount = 0
             for (book in mergedByKey.values) {
                 val docId = safeDocId(book.id)
@@ -215,10 +216,12 @@ class SyncRepository(
                 if (existingRemote == null) {
                     payload["createdAt"] = FieldValue.serverTimestamp()
                 }
-                batch.set(ref, payload.filterValues { it != null }, SetOptions.merge())
+                writeOperations += { batch ->
+                    batch.set(ref, payload.filterValues { it != null }, SetOptions.merge())
+                }
                 pushedCount++
             }
-            if (pushedCount > 0) batch.commit().await()
+            commitInChunks(firestore, writeOperations)
 
             // Sync bookmarks & highlights
             syncAnnotationsInternal(firestore, uid, annotationsPath)
@@ -286,10 +289,10 @@ class SyncRepository(
         try {
             val books = firestore.collection("users").document(uid).collection("books").get().await()
             val annotations = firestore.collection("users").document(uid).collection("annotations").get().await()
-            val batch = firestore.batch()
-            books.documents.forEach { batch.delete(it.reference) }
-            annotations.documents.forEach { batch.delete(it.reference) }
-            batch.commit().await()
+            val deleteOperations = (books.documents + annotations.documents).map { document ->
+                { batch: WriteBatch -> batch.delete(document.reference) }
+            }
+            commitInChunks(firestore, deleteOperations)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -344,7 +347,7 @@ class SyncRepository(
             libraryRepository.upsertHighlights(mergedHighlights)
 
             val remoteIds = remoteList.map { it.id }.toSet()
-            val batch = firestore.batch()
+            val writeOperations = mutableListOf<(WriteBatch) -> Unit>()
             mergedBookmarks.forEach { bm ->
                 val docId = safeDocId(bm.id)
                 val ref = firestore.collection("users").document(uid).collection("annotations").document(docId)
@@ -362,7 +365,9 @@ class SyncRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (!remoteIds.contains(docId)) payload["createdAt"] = FieldValue.serverTimestamp()
-                batch.set(ref, payload, SetOptions.merge())
+                writeOperations += { batch ->
+                    batch.set(ref, payload, SetOptions.merge())
+                }
             }
             mergedHighlights.forEach { hl ->
                 val docId = safeDocId(hl.id)
@@ -381,15 +386,31 @@ class SyncRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (!remoteIds.contains(docId)) payload["createdAt"] = FieldValue.serverTimestamp()
-                batch.set(ref, payload, SetOptions.merge())
+                writeOperations += { batch ->
+                    batch.set(ref, payload, SetOptions.merge())
+                }
             }
-            if (mergedBookmarks.isNotEmpty() || mergedHighlights.isNotEmpty()) {
-                batch.commit().await()
-            }
+            commitInChunks(firestore, writeOperations)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, annotationsPath)
+            throw e
+        }
+    }
+
+    /**
+     * Firestore accepts at most 500 writes per batch. Keep headroom below that
+     * limit so every sync/delete operation succeeds for larger libraries.
+     */
+    private suspend fun commitInChunks(
+        firestore: FirebaseFirestore,
+        operations: List<(WriteBatch) -> Unit>
+    ) {
+        operations.chunked(450).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { operation -> operation(batch) }
+            batch.commit().await()
         }
     }
 }
