@@ -1,0 +1,56 @@
+package com.pooks.app.data.remote
+
+import android.content.Context
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import okhttp3.Cache
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.moshi.MoshiConverterFactory
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+object NetworkModule {
+    const val USER_AGENT = "Pooks/1.0 (Android; contact: 2eternaldragon@gmail.com)"
+
+    fun createMoshi(): Moshi = Moshi.Builder()
+        .addLast(KotlinJsonAdapterFactory())
+        .build()
+
+    fun createOkHttpClient(context: Context): OkHttpClient {
+        val cacheDir = File(context.cacheDir, "http_cache")
+        val cacheSize = 12L * 1024L * 1024L // Bounded 12 MB HTTP cache for low-end devices
+        val userAgentInterceptor = Interceptor { chain ->
+            val request = chain.request().newBuilder()
+                .header("User-Agent", USER_AGENT)
+                .build()
+            chain.proceed(request)
+        }
+        return OkHttpClient.Builder()
+            .cache(Cache(cacheDir, cacheSize))
+            .addInterceptor(userAgentInterceptor)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    fun createOpenLibraryApi(client: OkHttpClient, moshi: Moshi): OpenLibraryApi =
+        Retrofit.Builder()
+            .baseUrl("https://openlibrary.org/")
+            .client(client)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(OpenLibraryApi::class.java)
+
+    fun createWikisourceApi(client: OkHttpClient, moshi: Moshi): WikisourceApi =
+        Retrofit.Builder()
+            .baseUrl("https://en.wikisource.org/w/")
+            .client(client)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(WikisourceApi::class.java)
+}

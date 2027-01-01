@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pooks_midnight_blue">#1C2B48</color>
+    <color name="pooks_platinum">#E8ECEF</color>
+    <color name="pooks_light_blue_grey">#C4D8E5</color>
+    <color name="pooks_baby_blue_eyes">#A7C7E7</color>
+    <color name="pooks_cool_cerulean">#8EB1D1</color>
+    <color name="pooks_night_bg">#111A2C</color>
+    <color name="pooks_icon_bg">#E4E9EC</color>
+</resources>

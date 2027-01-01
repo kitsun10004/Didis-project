@@ -1,0 +1,64 @@
+{
+  "entities": {
+    "BookMetadata": {
+      "title": "BookMetadata",
+      "description": "Synced book metadata, shelf order, and reading progress (never book files).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "title": { "type": "string", "description": "Book title (1..240 chars)." },
+        "author": { "type": "string", "description": "Author name(s) (1..240 chars)." },
+        "isbn": { "type": "string", "description": "Optional ISBN for deduplication (0..40 chars)." },
+        "contentHash": { "type": "string", "description": "SHA-256 content hash for deduplication (0..80 chars)." },
+        "googleBooksId": { "type": "string", "description": "Google Books volume ID (0..64 chars)." },
+        "openLibraryKey": { "type": "string", "description": "Open Library work key (0..80 chars)." },
+        "publishedYear": { "type": "string", "description": "Publication year (0..16 chars)." },
+        "pageCount": { "type": "integer", "description": "Estimated page count." },
+        "language": { "type": "string", "description": "ISO language code (0..16 chars)." },
+        "coverUrl": { "type": "string", "description": "HTTPS cover URL (0..500 chars)." },
+        "format": { "type": "string", "enum": ["EPUB", "PDF"], "description": "Book file format." },
+        "source": { "type": "string", "enum": ["LOCAL", "GOOGLE_BOOKS", "OPEN_LIBRARY", "GUTENBERG", "STANDARD_EBOOKS", "WIKISOURCE"], "description": "Book origin." },
+        "shelfOrder": { "type": "integer", "description": "Custom shelf position index." },
+        "progressPercent": { "type": "number", "description": "Reading progress 0.0..100.0." },
+        "lastLocatorJson": { "type": "string", "description": "Serialized Readium Locator JSON (0..4000 chars)." },
+        "lastReadAtMs": { "type": "integer", "description": "Client timestamp ms of last read." },
+        "addedAtMs": { "type": "integer", "description": "Client timestamp ms when added." },
+        "updatedAtMs": { "type": "integer", "description": "Client timestamp ms for last-write-wins merge." },
+        "onShelf": { "type": "boolean", "description": "Whether the book appears on the shelf." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "author", "format", "source", "shelfOrder", "progressPercent", "onShelf", "createdAt", "updatedAt"]
+    },
+    "Annotation": {
+      "title": "Annotation",
+      "description": "Synced bookmark or highlight with optional note.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "bookId": { "type": "string", "description": "Associated book ID (1..120 chars)." },
+        "title": { "type": "string", "description": "Bookmark title (0..200 chars)." },
+        "locatorJson": { "type": "string", "description": "Readium Locator JSON (0..4000 chars)." },
+        "progressPercent": { "type": "number", "description": "Progress percentage 0.0..100.0." },
+        "selectedText": { "type": "string", "description": "Highlighted text excerpt (0..2000 chars)." },
+        "note": { "type": "string", "description": "User note attached to highlight (0..2000 chars)." },
+        "colorHex": { "type": "string", "description": "Highlight swatch hex (0..16 chars)." },
+        "kind": { "type": "string", "enum": ["bookmark", "highlight"], "description": "Annotation type." },
+        "updatedAtMs": { "type": "integer", "description": "Client timestamp ms for last-write-wins merge." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "bookId", "kind", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/books/{bookId}": {
+      "schema": { "$ref": "#/entities/BookMetadata" },
+      "description": "User-owned synced book metadata and reading progress."
+    },
+    "/users/{userId}/annotations/{annotationId}": {
+      "schema": { "$ref": "#/entities/Annotation" },
+      "description": "User-owned bookmarks and highlights."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Pooks",
+  "description": "Calm, tactile EPUB and PDF book reader with a personal spine-based bookshelf, offline reading via Readium, discovery, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

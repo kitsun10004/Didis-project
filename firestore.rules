@@ -1,0 +1,143 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidFormat(fmt) {
+      return fmt in ['EPUB', 'PDF'];
+    }
+
+    function isValidSource(src) {
+      return src in ['LOCAL', 'GOOGLE_BOOKS', 'OPEN_LIBRARY', 'GUTENBERG', 'STANDARD_EBOOKS', 'WIKISOURCE'];
+    }
+
+    function isValidBook(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+             data.author is string && data.author.size() >= 1 && data.author.size() <= 240 &&
+             (!('isbn' in data) || (data.isbn is string && data.isbn.size() <= 40)) &&
+             (!('contentHash' in data) || (data.contentHash is string && data.contentHash.size() <= 80)) &&
+             (!('googleBooksId' in data) || (data.googleBooksId is string && data.googleBooksId.size() <= 64)) &&
+             (!('openLibraryKey' in data) || (data.openLibraryKey is string && data.openLibraryKey.size() <= 80)) &&
+             (!('publishedYear' in data) || (data.publishedYear is string && data.publishedYear.size() <= 16)) &&
+             (!('pageCount' in data) || (data.pageCount is int && data.pageCount >= 0)) &&
+             (!('language' in data) || (data.language is string && data.language.size() <= 16)) &&
+             (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 500)) &&
+             data.format is string && isValidFormat(data.format) &&
+             data.source is string && isValidSource(data.source) &&
+             data.shelfOrder is int &&
+             data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+             (!('lastLocatorJson' in data) || (data.lastLocatorJson is string && data.lastLocatorJson.size() <= 4000)) &&
+             (!('lastReadAtMs' in data) || data.lastReadAtMs is int) &&
+             (!('addedAtMs' in data) || data.addedAtMs is int) &&
+             (!('updatedAtMs' in data) || data.updatedAtMs is int) &&
+             data.onShelf is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnotation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.bookId is string && data.bookId.size() >= 1 && data.bookId.size() <= 120 &&
+             (!('title' in data) || (data.title is string && data.title.size() <= 200)) &&
+             (!('locatorJson' in data) || (data.locatorJson is string && data.locatorJson.size() <= 4000)) &&
+             (!('progressPercent' in data) || (data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100)) &&
+             (!('selectedText' in data) || (data.selectedText is string && data.selectedText.size() <= 2000)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 2000)) &&
+             (!('colorHex' in data) || (data.colorHex is string && data.colorHex.size() <= 16)) &&
+             data.kind is string && data.kind in ['bookmark', 'highlight'] &&
+             (!('updatedAtMs' in data) || data.updatedAtMs is int) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId}/books/{bookId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(bookId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(bookId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'author', 'format', 'source',
+                         'shelfOrder', 'progressPercent', 'onShelf', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'author', 'isbn', 'contentHash', 'googleBooksId',
+                         'openLibraryKey', 'publishedYear', 'pageCount', 'language', 'coverUrl',
+                         'format', 'source', 'shelfOrder', 'progressPercent', 'lastLocatorJson',
+                         'lastReadAtMs', 'addedAtMs', 'updatedAtMs', 'onShelf', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBook(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(bookId) &&
+                       isValidBook(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'author', 'isbn', 'contentHash', 'googleBooksId',
+                         'openLibraryKey', 'publishedYear', 'pageCount', 'language', 'coverUrl',
+                         'format', 'source', 'shelfOrder', 'progressPercent', 'lastLocatorJson',
+                         'lastReadAtMs', 'addedAtMs', 'updatedAtMs', 'onShelf', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(bookId);
+    }
+
+    match /users/{userId}/annotations/{annotationId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(annotationId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(annotationId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'bookId', 'kind', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'bookId', 'title', 'locatorJson', 'progressPercent',
+                         'selectedText', 'note', 'colorHex', 'kind', 'updatedAtMs',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAnnotation(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(annotationId) &&
+                       isValidAnnotation(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'locatorJson', 'progressPercent', 'selectedText',
+                         'note', 'colorHex', 'kind', 'updatedAtMs', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(annotationId);
+    }
+  }
+}
