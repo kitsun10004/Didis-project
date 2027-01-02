@@ -7,6 +7,8 @@ import com.pooks.app.data.model.DiscoveryBook
 import com.pooks.app.data.repository.DiscoveryRepository
 import com.pooks.app.data.repository.LibraryRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -103,16 +105,25 @@ class AddBookViewModel(
             _uiState.value = _uiState.value.copy(isLoadingAuthors = true, error = null)
             // Collapse rapid keystrokes into one catalogue request.
             delay(250L)
-            discoveryRepository.getAuthorsForGenre(genre, query)
-                .onSuccess { list ->
-                    _uiState.value = _uiState.value.copy(authors = list, isLoadingAuthors = false)
+            try {
+                withTimeout(20_000L) {
+                    discoveryRepository.getAuthorsForGenre(genre, query)
+                        .onSuccess { list ->
+                            _uiState.value = _uiState.value.copy(authors = list, isLoadingAuthors = false)
+                        }
+                        .onFailure {
+                            _uiState.value = _uiState.value.copy(
+                                isLoadingAuthors = false,
+                                error = "Couldn't load authors. Check your connection and retry."
+                            )
+                        }
                 }
-                .onFailure { err ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoadingAuthors = false,
-                        error = "Couldn't load authors. Check your connection and retry."
-                    )
-                }
+            } catch (_: TimeoutCancellationException) {
+                _uiState.value = _uiState.value.copy(
+                    isLoadingAuthors = false,
+                    error = "Author search timed out. Please retry."
+                )
+            }
         }
     }
 
@@ -242,42 +253,52 @@ class AddBookViewModel(
                 _uiState.value = state.copy(isLoadingBooks = true, error = null)
             }
 
-            val result = when {
-                state.isGlobalSearchActive -> discoveryRepository.searchBooks(
-                    query = state.globalSearchQuery,
-                    page = page,
-                    freeOnly = state.freeOnly
-                )
-                state.selectedAuthor != null -> discoveryRepository.searchBooks(
-                    query = "inauthor:\"${state.selectedAuthor}\"",
-                    page = page,
-                    freeOnly = state.freeOnly
-                )
-                else -> discoveryRepository.getPopularBooks(
-                    genre = state.selectedGenre,
-                    page = page,
-                    freeOnly = state.freeOnly
-                )
-            }
-
-            result.onSuccess { fetched ->
-                val marked = fetched.map { b ->
-                    b.copy(onShelf = shelfIds.contains(b.id) || (b.isbn != null && shelfIds.contains(b.isbn)))
+            try {
+                val result = withTimeout(25_000L) {
+                    when {
+                        state.isGlobalSearchActive -> discoveryRepository.searchBooks(
+                            query = state.globalSearchQuery,
+                            page = page,
+                            freeOnly = state.freeOnly
+                        )
+                        state.selectedAuthor != null -> discoveryRepository.searchBooks(
+                            query = "inauthor:\"${state.selectedAuthor}\"",
+                            page = page,
+                            freeOnly = state.freeOnly
+                        )
+                        else -> discoveryRepository.getPopularBooks(
+                            genre = state.selectedGenre,
+                            page = page,
+                            freeOnly = state.freeOnly
+                        )
+                    }
                 }
-                val combined = if (append) (state.books + marked).distinctBy { it.id } else marked
+
+                result.onSuccess { fetched ->
+                    val marked = fetched.map { b ->
+                        b.copy(onShelf = shelfIds.contains(b.id) || (b.isbn != null && shelfIds.contains(b.isbn)))
+                    }
+                    val combined = if (append) (state.books + marked).distinctBy { it.id } else marked
+                    _uiState.value = _uiState.value.copy(
+                        books = combined,
+                        page = page,
+                        canLoadMore = fetched.size >= 15,
+                        isLoadingBooks = false,
+                        isLoadingMore = false,
+                        error = null
+                    )
+                }.onFailure {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingBooks = false,
+                        isLoadingMore = false,
+                        error = "Couldn't load books right now. Check your connection and retry."
+                    )
+                }
+            } catch (_: TimeoutCancellationException) {
                 _uiState.value = _uiState.value.copy(
-                    books = combined,
-                    page = page,
-                    canLoadMore = fetched.size >= 15,
                     isLoadingBooks = false,
                     isLoadingMore = false,
-                    error = null
-                )
-            }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(
-                    isLoadingBooks = false,
-                    isLoadingMore = false,
-                    error = "Couldn't load books right now. Check your connection and retry."
+                    error = "Catalogue request timed out. Please retry."
                 )
             }
         }
