@@ -69,7 +69,7 @@ class SettingsDataStore(private val context: Context) {
                     ?: EpubTheme.LIGHT,
                 epubScrollMode = prefs[Keys.EPUB_SCROLL_MODE]
                     ?.let { v -> ReaderScrollMode.entries.firstOrNull { it.name == v } }
-                    ?: ReaderScrollMode.PAGINATED,
+                    ?: ReaderScrollMode.CONTINUOUS,
                 pdfScrollMode = prefs[Keys.PDF_SCROLL_MODE]
                     ?.let { v -> ReaderScrollMode.entries.firstOrNull { it.name == v } }
                     ?: ReaderScrollMode.PAGINATED,
