@@ -167,12 +167,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "$GITHUB_REF_NAME" \
+          gh release upload "$GITHUB_REF_NAME" \
             app/build/outputs/apk/release/*.apk \
             app/build/outputs/bundle/release/*.aab \
-            --verify-tag \
-            --title "Pooks $GITHUB_REF_NAME" \
-            --generate-notes
+            --clobber
 
       - name: Remove release signing material
         if: always()
