@@ -8,6 +8,7 @@ import com.pooks.app.data.remote.GutendexApi
 import com.pooks.app.data.remote.GutendexBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Project Gutenberg catalogue client.
@@ -20,6 +21,7 @@ class GutenbergCatalogRepository(
 ) {
     companion object {
         private const val MAX_PAGE_SIZE = 32
+        private const val SEARCH_CACHE_TTL_MS = 5 * 60 * 1000L
 
         fun officialEpubUrl(gutenbergId: Int): String =
             "https://www.gutenberg.org/ebooks/$gutenbergId.epub3.images"
@@ -28,16 +30,26 @@ class GutenbergCatalogRepository(
             "https://www.gutenberg.org/ebooks/$gutenbergId.pdf.images"
     }
 
+    private data class CachedSearch(val createdAt: Long, val entries: List<GutenbergEntryEntity>)
+    private val searchCache = ConcurrentHashMap<String, CachedSearch>()
+
     suspend fun search(
         query: String? = null,
         page: Int = 0,
-        pageSize: Int = 20,
+        pageSize: Int = 32,
         topic: String? = null,
         sort: String = "popular",
         languages: String? = null
     ): List<GutenbergEntryEntity> = withContext(Dispatchers.IO) {
         val requestedSize = pageSize.coerceIn(1, MAX_PAGE_SIZE)
-        val offset = page.coerceAtLeast(0) * requestedSize
+        val safePage = page.coerceAtLeast(0)
+        val cacheKey = listOf(query?.trim().orEmpty(), topic?.trim().orEmpty(), languages.orEmpty(), sort, safePage, requestedSize).joinToString("|")
+        val now = System.currentTimeMillis()
+        searchCache[cacheKey]?.let { cached ->
+            if (now - cached.createdAt < SEARCH_CACHE_TTL_MS) return@withContext cached.entries
+            searchCache.remove(cacheKey, cached)
+        }
+        val offset = safePage * requestedSize
         val apiPage = (offset / MAX_PAGE_SIZE) + 1
         val offsetWithinPage = offset % MAX_PAGE_SIZE
         val searchTerm = query?.trim()?.takeIf { it.isNotEmpty() }
@@ -61,7 +73,14 @@ class GutenbergCatalogRepository(
             )
             matches.addAll(nextPage.results)
         }
-        matches.take(requestedSize).map(::toEntry)
+        val entries = matches.take(requestedSize).map(::toEntry)
+        searchCache[cacheKey] = CachedSearch(now, entries)
+        // Keep the in-memory cache bounded on low-memory devices.
+        if (searchCache.size > 80) {
+            val oldestKey = searchCache.entries.minByOrNull { it.value.createdAt }?.key
+            if (oldestKey != null) searchCache.remove(oldestKey)
+        }
+        entries
     }
 
     suspend fun getBook(gutenbergId: Int): GutendexBook? =
