@@ -15,6 +15,7 @@ import com.pooks.app.data.remote.WikisourceExport
 import com.pooks.app.data.remote.openLibraryCoverUrl
 import com.pooks.app.util.BookUtils
 import com.squareup.moshi.Moshi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -45,7 +46,7 @@ class DiscoveryRepository(
                 .toSet()
 
             // Gutendex is the primary catalogue; Open Library is the fallback.
-            val pgResult = runCatching {
+            val pgResult = cancellableRunCatching {
                 gutenbergRepository.search(
                     query = null,
                     topic = genre?.apiQuery?.substringAfter("subject:") ?: "classics",
@@ -84,7 +85,7 @@ class DiscoveryRepository(
                 }
             } ?: "bestsellers"
 
-            val olBooks = runCatching {
+            val olBooks = cancellableRunCatching {
                 val resp = openLibraryApi.getSubjectWorks(subjectKey, limit = pageSize, offset = page * pageSize)
                 resp.works.orEmpty().mapNotNull { work ->
                     val title = work.title?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -112,6 +113,8 @@ class DiscoveryRepository(
 
             val query = genre?.apiQuery ?: "subject:fiction"
             searchBooks(query, page = page, pageSize = pageSize, freeOnly = freeOnly)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -133,6 +136,8 @@ class DiscoveryRepository(
                     .distinct()
                     .take(24)
                 Result.success(authors)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(e)
             }
@@ -165,7 +170,7 @@ class DiscoveryRepository(
             }
 
             val pgDeferred = async {
-                runCatching {
+                cancellableRunCatching {
                     gutenbergRepository.search(query = person, page = page, pageSize = pageSize)
                         .filter { matchesAuthor(it.authors) }
                         .map { entry ->
@@ -185,7 +190,7 @@ class DiscoveryRepository(
                 }
             }
             val olDeferred = async {
-                if (freeOnly) Result.success(emptyList()) else runCatching {
+                if (freeOnly) Result.success(emptyList()) else cancellableRunCatching {
                     val response = openLibraryApi.search(
                         query = "author:$person",
                         page = page + 1,
@@ -230,7 +235,7 @@ class DiscoveryRepository(
         }
 
         if (freeOnly) {
-            val pgResult = runCatching {
+            val pgResult = cancellableRunCatching {
                 gutenbergRepository.search(
                     query = cleanQuery,
                     page = page,
@@ -264,7 +269,7 @@ class DiscoveryRepository(
             .replace(Regex("(?i)inauthor:"), "")
             .replace("\"", "")
             .trim()
-        val pgResult = runCatching {
+        val pgResult = cancellableRunCatching {
             gutenbergRepository.search(
                 query = gutendexQuery,
                 page = page,
@@ -288,7 +293,7 @@ class DiscoveryRepository(
         if (pgMatches.isNotEmpty()) return@withContext Result.success(pgMatches)
 
         // Open Library is the secondary catalogue for titles outside Gutenberg.
-        val olResult = runCatching {
+        val olResult = cancellableRunCatching {
             val resp = openLibraryApi.search(
                 query = cleanQuery,
                 page = page + 1,
@@ -330,7 +335,7 @@ class DiscoveryRepository(
         withContext(Dispatchers.IO) {
             val local = libraryRepository.getBookById(bookId)
             val cachedJson = cacheDao.getCachedBookInfo(bookId)?.payloadJson
-            val cachedDto = cachedJson?.let { runCatching { detailAdapter.fromJson(it) }.getOrNull() }
+            val cachedDto = cachedJson?.let { cancellableRunCatching { detailAdapter.fromJson(it) }.getOrNull() }
 
             try {
                 val baseDetail = when {
@@ -380,7 +385,7 @@ class DiscoveryRepository(
                             "${it.source}_${it.format}_${it.downloadUrl}"
                         }
                     )
-                    runCatching {
+                    cancellableRunCatching {
                         cacheDao.saveCachedBookInfo(
                             CachedBookInfoEntity(
                                 fastDetail.id,
@@ -395,7 +400,7 @@ class DiscoveryRepository(
                 // Find reliable free download options across Gutenberg CSV FTS, Standard Ebooks OPDS, Wikisource
                 val downloadOptions = coroutineScope {
                     val pgDeferred = async {
-                        runCatching {
+                        cancellableRunCatching {
                             gutenbergRepository.findMatchingDownloads(baseDetail.title, baseDetail.language)
                         }.getOrDefault(emptyList())
                             .filter {
@@ -406,7 +411,7 @@ class DiscoveryRepository(
                             }
                     }
                     val seDeferred = async {
-                        runCatching { standardEbooksClient.fetchCatalog() }.getOrDefault(emptyList())
+                        cancellableRunCatching { standardEbooksClient.fetchCatalog() }.getOrDefault(emptyList())
                             .filter {
                                 BookUtils.matchesReliably(
                                     baseDetail.title, baseDetail.author, baseDetail.language,
@@ -415,7 +420,7 @@ class DiscoveryRepository(
                             }
                     }
                     val wsDeferred = async {
-                        runCatching {
+                        cancellableRunCatching {
                             val lang = BookUtils.normalizeLanguage(baseDetail.language).ifEmpty { "en" }
                             val resp = wikisourceApi.searchPages(query = "${baseDetail.title} ${baseDetail.author}")
                             resp.query?.search.orEmpty().mapNotNull { item ->
@@ -466,12 +471,14 @@ class DiscoveryRepository(
                     moreByAuthor = downloadOptions.second
                 )
 
-                runCatching {
+                cancellableRunCatching {
                     val json = detailAdapter.toJson(CachedBookDetailDto.fromDomain(enriched))
                     cacheDao.saveCachedBookInfo(CachedBookInfoEntity(enriched.id, json))
                 }
 
                 Result.success(enriched)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (cachedDto != null) return@withContext Result.success(cachedDto.toDomain())
                 if (local != null) {
@@ -500,7 +507,7 @@ class DiscoveryRepository(
         }
 
     private suspend fun fetchOpenLibraryDetail(workId: String, seed: DiscoveryBook?): BookDetail? {
-        val work = runCatching { openLibraryApi.getWorkDetail(workId) }.getOrNull()
+        val work = cancellableRunCatching { openLibraryApi.getWorkDetail(workId) }.getOrNull()
         val coverId = work?.covers?.firstOrNull()
         return BookDetail(
             id = "ol_$workId",
@@ -605,3 +612,13 @@ data class CachedBookDetailDto(
         )
     }
 }
+
+
+private suspend fun <T> cancellableRunCatching(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
