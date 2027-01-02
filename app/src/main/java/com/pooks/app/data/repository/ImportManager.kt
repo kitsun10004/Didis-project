@@ -44,7 +44,9 @@ class ImportManager(
         val ext = when {
             displayName?.endsWith(".pdf", ignoreCase = true) == true || mime.contains("pdf") -> "pdf"
             displayName?.endsWith(".epub", ignoreCase = true) == true || mime.contains("epub") -> "epub"
-            else -> "epub"
+            else -> return@withContext Result.failure(
+                IllegalArgumentException("Unsupported file type. Please select an EPUB or PDF.")
+            )
         }
 
         val tempFile = File(tempDir, "import_${System.currentTimeMillis()}.$ext")
