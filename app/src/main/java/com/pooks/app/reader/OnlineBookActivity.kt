@@ -69,8 +69,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.pooks.app.PooksApp
 import com.pooks.app.data.model.ThemeMode
 import com.pooks.app.ui.theme.PooksTheme
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
 import kotlin.math.roundToInt
 
 /**
@@ -195,11 +193,11 @@ class OnlineBookActivity : ComponentActivity() {
                                     settings.allowFileAccess = false
                                     settings.allowContentAccess = false
                                     settings.setSupportMultipleWindows(false)
-                                    if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                                        WebSettingsCompat.setAlgorithmicDarkeningAllowed(
-                                            settings,
-                                            useDarkWebTheme
-                                        )
+                                    @Suppress("DEPRECATION")
+                                    settings.forceDark = if (useDarkWebTheme) {
+                                        WebSettings.FORCE_DARK_ON
+                                    } else {
+                                        WebSettings.FORCE_DARK_OFF
                                     }
                                     webViewClient = object : WebViewClient() {
                                         override fun shouldOverrideUrlLoading(
