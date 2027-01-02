@@ -154,6 +154,8 @@ class ReadiumEngine(private val context: Context) {
                 val coverBitmap = try {
                     publication.cover()
                         ?: if (isPdf) renderPdfFirstPage(file) else null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
                     if (isPdf) renderPdfFirstPage(file) else null
                 }
