@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,7 +47,7 @@ class OnlineBookActivity : ComponentActivity() {
             finish()
             return
         }
-        val startUrl = "https://www.gutenberg.org/ebooks/$bookId.html.images"
+        val startUrl = "https://www.gutenberg.org/cache/epub/$bookId/pg$bookId-images.html"
 
         setContent {
             var progress by remember { mutableIntStateOf(0) }
