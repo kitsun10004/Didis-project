@@ -1,9 +1,8 @@
-# Triple ProGuard / R8 rules
-# Keep WebView JavaScript bridge methods intact when R8/ProGuard minification is enabled.
+# Pooks ProGuard / R8 rules
 -keepattributes *Annotation*
--keepclassmembers class com.triple.browser.webview.BlobDownloadBridge {
-    @android.webkit.JavascriptInterface <methods>;
-}
+-keep @androidx.annotation.Keep class * { *; }
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+-keepclassmembers class com.pooks.app.data.repository.SyncBookDto { *; }
+-keepclassmembers class com.pooks.app.data.repository.SyncAnnotationDto { *; }
