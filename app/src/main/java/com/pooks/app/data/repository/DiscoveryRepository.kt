@@ -46,29 +46,27 @@ class DiscoveryRepository(
             if (freeOnly) {
                 val pg = gutenbergRepository.search(
                     query = null,
-                    topic = genre?.displayName ?: "classics",
+                    topic = genre?.apiQuery?.substringAfter("subject:") ?: "classics",
                     page = page,
                     pageSize = pageSize,
                     sort = "popular"
                 )
-                if (pg.isNotEmpty()) {
-                    return@withContext Result.success(
-                        pg.map { entry ->
-                            DiscoveryBook(
-                                id = "pg_${entry.gutenbergId}",
-                                title = entry.title,
-                                author = entry.authors,
-                                publishedYear = entry.issuedDate?.take(4),
-                                language = entry.language,
-                                categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
-                                coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
-                                source = BookSource.GUTENBERG,
-                                hasFreeDownload = true,
-                                onShelf = shelfIds.contains("pg_${entry.gutenbergId}")
-                            )
-                        }
-                    )
-                }
+                return@withContext Result.success(
+                    pg.map { entry ->
+                        DiscoveryBook(
+                            id = "pg_${entry.gutenbergId}",
+                            title = entry.title,
+                            author = entry.authors,
+                            publishedYear = entry.issuedDate?.take(4),
+                            language = entry.language,
+                            categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+                            coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
+                            source = BookSource.GUTENBERG,
+                            hasFreeDownload = true,
+                            onShelf = shelfIds.contains("pg_${entry.gutenbergId}")
+                        )
+                    }
+                )
             }
 
             // Open Library subject rankings (no API key required)
@@ -165,9 +163,7 @@ class DiscoveryRepository(
                         onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
                     )
                 }
-            if (gutenbergMatches.isNotEmpty()) {
-                return@withContext Result.success(gutenbergMatches)
-            }
+            return@withContext Result.success(gutenbergMatches)
         }
 
         // Primary: Open Library Search API (free, no API key required)
