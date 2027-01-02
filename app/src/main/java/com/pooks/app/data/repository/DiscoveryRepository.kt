@@ -552,22 +552,10 @@ class DiscoveryRepository(
 
     private suspend fun fetchGutenbergDetail(pgIdStr: String, seed: DiscoveryBook?): BookDetail? {
         val pgId = pgIdStr.toIntOrNull() ?: return null
-        // Search cards already contain usable metadata; don't hold the detail screen
-        // hostage to a slow metadata endpoint. The official EPUB URL remains available.
+        // Only formats explicitly advertised by Gutendex are offered. A missing
+        // format URL means unavailable, not permission to guess a Gutenberg endpoint.
         val remote = withTimeoutOrNull(3_000L) { gutenbergRepository.getBook(pgId) }
-        val dl = remote?.let(gutenbergRepository::downloadOptions).orEmpty().ifEmpty {
-            listOf(
-                DownloadOption(
-                    id = "pg_${pgId}_epub",
-                    source = BookSource.GUTENBERG,
-                    format = BookFormat.EPUB,
-                    downloadUrl = GutenbergCatalogRepository.officialEpubUrl(pgId),
-                    title = seed?.title ?: "Project Gutenberg #$pgId",
-                    author = seed?.author ?: "Unknown",
-                    language = seed?.language ?: "en"
-                )
-            )
-        }
+        val dl = remote?.let(gutenbergRepository::downloadOptions).orEmpty()
         val author = remote?.authors?.joinToString(", ") { it.name }
             ?.takeIf { it.isNotBlank() } ?: seed?.author ?: "Unknown"
         return BookDetail(
