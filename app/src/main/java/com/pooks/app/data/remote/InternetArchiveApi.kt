@@ -41,7 +41,8 @@ data class InternetArchiveItemMetadata(
 data class InternetArchiveFile(
     val name: String = "",
     val format: String? = null,
-    @Json(name = "private") val isPrivate: Any? = null
+    @Json(name = "private") val isPrivate: Any? = null,
+    @Json(name = "size") val size: Any? = null
 )
 
 interface InternetArchiveApi {
@@ -73,11 +74,23 @@ object InternetArchivePdfResolver {
         }
 
     fun selectPdf(files: List<InternetArchiveFile>): String? =
-        files.firstOrNull { file ->
-            file.name.endsWith(".pdf", ignoreCase = true) &&
-                file.isPrivate?.toString()?.equals("true", ignoreCase = true) != true &&
-                file.format.orEmpty().contains("pdf", ignoreCase = true)
-        }?.name
+        files.asSequence()
+            .filter { file ->
+                file.name.endsWith(".pdf", ignoreCase = true) &&
+                    file.isPrivate?.toString()?.equals("true", ignoreCase = true) != true &&
+                    file.format.orEmpty().contains("pdf", ignoreCase = true)
+            }
+            // Prefer the archive's searchable full-text PDF over a cover or a
+            // small preview, then prefer the largest complete candidate.
+            .maxWithOrNull(
+                compareBy<InternetArchiveFile> {
+                    when {
+                        it.format.equals("Text PDF", ignoreCase = true) -> 2
+                        it.format.orEmpty().contains("text", ignoreCase = true) -> 1
+                        else -> 0
+                    }
+                }.thenBy { it.size.toLongOrNull() }
+            )?.name
 
     fun buildDownloadUrl(identifier: String, filename: String): String? {
         if (!identifier.matches(Regex("[A-Za-z0-9._-]{1,180}"))) return null
@@ -85,6 +98,12 @@ object InternetArchivePdfResolver {
         val encoded = java.net.URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
         return "https://archive.org/download/$identifier/$encoded"
     }
+}
+
+private fun Any?.toLongOrNull(): Long? = when (this) {
+    is Number -> toLong().takeIf { it >= 0L }
+    is String -> trim().toLongOrNull()?.takeIf { it >= 0L }
+    else -> null
 }
 
 private fun Any?.asStringList(): List<String> = when (this) {
