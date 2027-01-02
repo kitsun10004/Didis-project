@@ -103,7 +103,7 @@ class SettingsViewModel(
             _isBusy.value = false
             res.onSuccess { count ->
                 _gutenbergCount.value = count
-                _statusMessage.value = "Project Gutenberg catalog updated ($count titles)."
+                _statusMessage.value = "Gutendex catalogue checked ($count titles available)."
             }.onFailure { err ->
                 _statusMessage.value = "Catalog update failed: ${err.localizedMessage ?: "check connection"}"
             }
