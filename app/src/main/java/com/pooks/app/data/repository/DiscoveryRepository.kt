@@ -149,25 +149,32 @@ class DiscoveryRepository(
         val shelfKeys = shelfBooks.flatMap { listOfNotNull(it.id, it.openLibraryKey, it.isbn) }.toSet()
 
         if (freeOnly) {
-            val gutenbergMatches = gutenbergRepository.search(
-                query = cleanQuery,
-                page = page,
-                pageSize = pageSize
-            ).map { entry ->
-                    DiscoveryBook(
-                        id = "pg_${entry.gutenbergId}",
-                        title = entry.title,
-                        author = entry.authors,
-                        publishedYear = entry.issuedDate?.take(4),
-                        language = entry.language,
-                        categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
-                        coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
-                        source = BookSource.GUTENBERG,
-                        hasFreeDownload = true,
-                        onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
-                    )
-                }
-            return@withContext Result.success(gutenbergMatches)
+            val pgResult = runCatching {
+                gutenbergRepository.search(
+                    query = cleanQuery,
+                    page = page,
+                    pageSize = pageSize
+                )
+            }
+            return@withContext pgResult.fold(
+                onSuccess = { entries ->
+                    Result.success(entries.map { entry ->
+                        DiscoveryBook(
+                            id = "pg_${entry.gutenbergId}",
+                            title = entry.title,
+                            author = entry.authors,
+                            publishedYear = entry.issuedDate?.take(4),
+                            language = entry.language,
+                            categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+                            coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
+                            source = BookSource.GUTENBERG,
+                            hasFreeDownload = true,
+                            onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
+                        )
+                    })
+                },
+                onFailure = { error -> Result.failure(error) }
+            )
         }
 
         // Search Gutendex first so Project Gutenberg is the primary catalogue.
