@@ -10,6 +10,9 @@ import com.pooks.app.data.model.ReaderSettings
 import com.pooks.app.data.repository.AuthRepository
 import com.pooks.app.data.repository.LibraryRepository
 import com.pooks.app.data.repository.SyncRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -88,25 +91,39 @@ class ReaderViewModel(
                 return@launch
             }
             val file = File(filePath)
-            when (val res = readiumEngine.openPublication(book.id, file)) {
-                is PublicationOpenResult.Success -> {
-                    val pub = res.publication
-                    val savedLocator = book.lastLocatorJson?.let { json ->
-                        runCatching { Locator.fromJSON(org.json.JSONObject(json)) }.getOrNull()
+            try {
+                when (val res = withTimeout(60_000L) {
+                    readiumEngine.openPublication(book.id, file)
+                }) {
+                    is PublicationOpenResult.Success -> {
+                        val pub = res.publication
+                        val savedLocator = book.lastLocatorJson?.let { json ->
+                            runCatching { Locator.fromJSON(org.json.JSONObject(json)) }.getOrNull()
+                        }
+                        _currentLocator.value = savedLocator
+                        _currentProgress.value = book.progressPercent
+                        libraryRepository.markOpened(book.id)
+                        _loadState.value = ReaderLoadState.Ready(
+                            book = book,
+                            publication = pub,
+                            initialLocator = savedLocator,
+                            toc = flattenToc(pub.tableOfContents)
+                        )
                     }
-                    _currentLocator.value = savedLocator
-                    _currentProgress.value = book.progressPercent
-                    libraryRepository.markOpened(book.id)
-                    _loadState.value = ReaderLoadState.Ready(
-                        book = book,
-                        publication = pub,
-                        initialLocator = savedLocator,
-                        toc = flattenToc(pub.tableOfContents)
-                    )
+                    is PublicationOpenResult.Failure -> {
+                        _loadState.value = ReaderLoadState.Error(res.userMessage)
+                    }
                 }
-                is PublicationOpenResult.Failure -> {
-                    _loadState.value = ReaderLoadState.Error(res.userMessage)
-                }
+            } catch (_: TimeoutCancellationException) {
+                _loadState.value = ReaderLoadState.Error(
+                    "Opening this book took too long. Check the file and try again."
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _loadState.value = ReaderLoadState.Error(
+                    error.localizedMessage ?: "Pooks couldn't open this book. Try importing it again."
+                )
             }
         }
     }
