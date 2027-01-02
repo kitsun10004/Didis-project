@@ -151,7 +151,7 @@ class DiscoveryRepository(
 
         // Author selection is a distinct search mode. Do not treat the person's name
         // as an ordinary title query or stop after the first catalogue returns results.
-        val authorMatch = Regex("(?i)^inauthor:\\s*\\"?(.+?)\\"?$").matchEntire(cleanQuery)
+        val authorMatch = Regex("(?i)^inauthor:\\s*\"?(.+?)\"?$").matchEntire(cleanQuery)
         if (authorMatch != null) {
             val person = authorMatch.groupValues[1].trim().trim('"')
             if (person.isBlank()) return@withContext Result.success(emptyList())
@@ -187,7 +187,7 @@ class DiscoveryRepository(
             val olDeferred = async {
                 if (freeOnly) Result.success(emptyList()) else runCatching {
                     val response = openLibraryApi.search(
-                        query = "author:\\\"$person\\\"",
+                        query = "author:$person",
                         page = page + 1,
                         limit = pageSize
                     )
