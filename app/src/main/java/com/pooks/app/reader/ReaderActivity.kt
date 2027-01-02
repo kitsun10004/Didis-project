@@ -15,6 +15,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +41,7 @@ import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Brightness6
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Pause
@@ -50,6 +54,8 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -71,12 +77,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +106,7 @@ import com.pooks.app.ui.theme.CoolCerulean
 import com.pooks.app.ui.theme.PooksTheme
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import org.json.JSONObject
 import org.readium.adapter.pdfium.navigator.PdfiumEngineProvider
 import org.readium.adapter.pdfium.navigator.PdfiumPreferences
@@ -183,6 +193,9 @@ class ReaderActivity : FragmentActivity() {
         val scope = rememberCoroutineScope()
 
         var controlsVisible by remember { mutableStateOf(false) }
+        var floatingMenuExpanded by remember { mutableStateOf(false) }
+        var floatingMenuOffsetX by remember { mutableFloatStateOf(0f) }
+        var floatingMenuOffsetY by remember { mutableFloatStateOf(0f) }
         var showSettingsSheet by remember { mutableStateOf(false) }
         var showTocSheet by remember { mutableStateOf(false) }
         var showSearchSheet by remember { mutableStateOf(false) }
@@ -288,6 +301,114 @@ class ReaderActivity : FragmentActivity() {
                             }
                         }
                     )
+
+                    // Draggable reader action button, inspired by the Triple floating control.
+                    // Long-press and drag the circle to reposition it; tap to open reader actions.
+                    androidx.compose.foundation.layout.BoxWithConstraints(
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        val maxDragX = with(density) { (maxWidth - 56.dp).toPx().coerceAtLeast(0f) }
+                        val maxDragY = with(density) { (maxHeight - 56.dp).toPx().coerceAtLeast(0f) }
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset {
+                                    IntOffset(
+                                        floatingMenuOffsetX.roundToInt(),
+                                        floatingMenuOffsetY.roundToInt()
+                                    )
+                                }
+                                .padding(end = 14.dp, bottom = 18.dp)
+                        ) {
+                            DropdownMenu(
+                                expanded = floatingMenuExpanded,
+                                onDismissRequest = { floatingMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Back to bookshelf") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null) },
+                                    onClick = {
+                                        floatingMenuExpanded = false
+                                        viewModel.syncOnExit()
+                                        finish()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Contents & bookmarks") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, contentDescription = null) },
+                                    onClick = { floatingMenuExpanded = false; showTocSheet = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Add bookmark") },
+                                    leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                                    onClick = { floatingMenuExpanded = false; viewModel.addBookmark() }
+                                )
+                                if (!isPdf) {
+                                    DropdownMenuItem(
+                                        text = { Text("Search in book") },
+                                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                        onClick = { floatingMenuExpanded = false; showSearchSheet = true }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (showTtsBar) "Hide read-aloud controls" else "Read aloud") },
+                                        leadingIcon = { Icon(Icons.Outlined.RecordVoiceOver, contentDescription = null) },
+                                        onClick = {
+                                            floatingMenuExpanded = false
+                                            showTtsBar = !showTtsBar
+                                            if (showTtsBar) {
+                                                scope.launch {
+                                                    val txt = viewModel.extractReadableTextFromCurrentSection()
+                                                    ttsController.loadText(txt)
+                                                }
+                                            } else {
+                                                ttsController.pause()
+                                            }
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Reading settings") },
+                                    leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                                    onClick = { floatingMenuExpanded = false; showSettingsSheet = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (controlsVisible) "Hide reader controls" else "Show reader controls") },
+                                    leadingIcon = { Icon(Icons.Outlined.MoreHoriz, contentDescription = null) },
+                                    onClick = { floatingMenuExpanded = false; controlsVisible = !controlsVisible }
+                                )
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .pointerInput(maxDragX, maxDragY) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                floatingMenuOffsetX = (floatingMenuOffsetX + dragAmount.x)
+                                                    .coerceIn(-maxDragX, 0f)
+                                                floatingMenuOffsetY = (floatingMenuOffsetY + dragAmount.y)
+                                                    .coerceIn(-maxDragY, 0f)
+                                            }
+                                        )
+                                    }
+                                    .clickable { floatingMenuExpanded = !floatingMenuExpanded }
+                                    .testTag("reader_floating_menu"),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.96f),
+                                shadowElevation = 8.dp
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Outlined.MoreHoriz,
+                                        contentDescription = "Reader menu. Hold and drag to move.",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     // Subtle center-tap zone to toggle distraction-free controls
                     Box(
