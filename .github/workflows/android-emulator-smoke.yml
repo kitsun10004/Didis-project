@@ -12,7 +12,7 @@ on:
       - 'gradle.properties'
       - '.github/workflows/android-emulator-smoke.yml'
   push:
-    branches: [ main ]
+    branches: [ main, 'test/**' ]
   workflow_dispatch:
 
 permissions:
