@@ -80,7 +80,7 @@ class BookDownloadWorker(
         bookDao.updateDownloadState(bookId, DownloadStatus.DOWNLOADING.name, 0, null, id.toString())
 
         try {
-            val candidates = downloadCandidates(url, bookId, format, sourceName)
+            val candidates = downloadCandidates(url, sourceName)
             var downloadedAndValidated = false
             var lastDownloadError: String? = null
             var validationFailure: PublicationOpenResult.Failure? = null
@@ -221,8 +221,6 @@ class BookDownloadWorker(
 
     private fun downloadCandidates(
         originalUrl: String,
-        bookId: String,
-        format: BookFormat,
         sourceName: String
     ): List<String> {
         // Use only the format URL supplied by Gutendex. Do not manufacture
