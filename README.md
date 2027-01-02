@@ -6,7 +6,7 @@ A calm, tactile Android book reading app built with Kotlin, Jetpack Compose, Mat
 - **Spine-based bookshelf** on Cool Cerulean shelves with Palette-tinted spines, WCAG-compliant contrast, rotated Cormorant Garamond titles, progress ribbons, spring drop-in animations, sorting, drag/reorder, and long-press actions (View Info, Move, Remove with Undo, Delete downloaded file).
 - **3D book opening animation** from the tapped spine or cover thumbnail with a gentle float, 1.5 s triangular pulse loader, 10 s timeout Retry/Back, and smooth Back reversal.
 - **Add-book discovery flow** (`+`): floating panel for Genre → Author → Books with infinite scroll, "Free to download only" filter, "On your shelf" badges, global title/author/ISBN search, and transient "Skip to popular books" buttons.
-- **Data sources (no API keys required)**: Open Library (primary catalog, covers, subjects, ratings, and work details), Project Gutenberg official CSV catalog indexed into Room FTS4 (weekly refresh, no scraping or legacy XML OPDS), Standard Ebooks public OPDS feed, and Wikisource WS Export. *(Note: The StoryGraph is not integrated because it does not offer an official public API.)*
+- **Data sources (no API keys required)**: Gutendex for live Project Gutenberg catalogue search, subjects, languages, summaries, popularity and format links; Project Gutenberg for the actual EPUB/PDF files; Open Library for general book discovery, covers, subjects, ratings and work details; plus Standard Ebooks and Wikisource. Gutenberg downloads are stored locally and opened with Readium. *(Note: The StoryGraph is not integrated because it does not offer an official public API.)*
 - **Downloads & import**: WorkManager background downloads with notifications, Wi-Fi-only toggle, free-space check, atomic temp files validated by Readium, SAF picker + "Open with" intents for EPUB/PDF, and metadata editing before saving.
 - **Offline reader (Readium 3.4.0 + PDFium)**: Full-screen distraction-free EPUB & PDF reading with exact last-position restore, bookmarks, highlights/notes, table of contents, in-book search, brightness slider, keep-screen-on, EPUB typography/theme/scroll + Android `TextToSpeech` read-aloud, and PDF pinch/double-tap zoom, page scrubber, fit-to-width, and dim mode.
 - **Launch & Auth**: SplashScreen → revolving 3-circle ring (0.8 s min, 8 s max) dispersing smoothly into Login or Home; Google Sign-In via Credential Manager, India-only (`+91`) Phone Number OTP sign-in via Firebase Authentication, Guest Mode with automatic deduplicating merge (last-write-wins), and zero-config resilience.
@@ -37,7 +37,7 @@ A calm, tactile Android book reading app built with Kotlin, Jetpack Compose, Mat
 4. No SMS provider keys are needed inside the app code—Firebase Authentication handles SMS delivery directly.
 
 ### 4. Zero-Config Guest Mode
-- Without Firebase sign-in, Pooks runs cleanly in **Guest Mode** with full offline import, discovery (Open Library / Gutenberg / Standard Ebooks / Wikisource), downloads, and reading support.
+- Without Firebase sign-in, Pooks runs cleanly in **Guest Mode** with full offline import, discovery (Gutendex / Open Library / Standard Ebooks / Wikisource), downloads, and reading support.
 
 ## Legal & Account Deletion
 - In-app Privacy Policy is available under **Settings → About → Privacy Policy**.
