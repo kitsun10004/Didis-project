@@ -74,6 +74,7 @@ fun SettingsScreen(
     onMessageShown: () -> Unit
 ) {
     val context = LocalContext.current
+    val privacyPolicyUrl = stringResource(R.string.privacy_policy_url)
     val accountDeletionUrl = stringResource(R.string.account_deletion_url)
     val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -287,6 +288,16 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(privacyPolicyUrl)))
+                        }
+                        showPrivacyDialog = false
+                    }
+                ) { Text("Read full policy") }
+            },
+            dismissButton = {
                 TextButton(onClick = { showPrivacyDialog = false }) { Text("Close") }
             }
         )
