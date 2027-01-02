@@ -101,9 +101,11 @@ class BookDownloadWorker(
                         val totalBytes = body.contentLength()
                         var downloaded = 0L
                         var lastProgress = -1
+                        var lastPersistedProgress = -2
+                        var lastProgressUpdateAt = android.os.SystemClock.elapsedRealtime()
                         body.byteStream().use { input ->
                             FileOutputStream(tempFile).use { output ->
-                                val buffer = ByteArray(16 * 1024)
+                                val buffer = ByteArray(64 * 1024)
                                 var read = input.read(buffer)
                                 while (read != -1) {
                                     if (isStopped) {
@@ -117,15 +119,20 @@ class BookDownloadWorker(
                                         val pct = ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 99)
                                         if (pct != lastProgress) {
                                             lastProgress = pct
-                                            bookDao.updateDownloadState(bookId, DownloadStatus.DOWNLOADING.name, pct, null, id.toString())
-                                            runCatching {
-                                                notificationManager.notify(notifId, buildNotification(title, pct, indeterminate = false))
+                                            val now = android.os.SystemClock.elapsedRealtime()
+                                            if (pct - lastPersistedProgress >= 2 || now - lastProgressUpdateAt >= 650L || pct >= 99) {
+                                                lastPersistedProgress = pct
+                                                lastProgressUpdateAt = now
+                                                bookDao.updateDownloadState(bookId, DownloadStatus.DOWNLOADING.name, pct, null, id.toString())
+                                                runCatching {
+                                                    notificationManager.notify(notifId, buildNotification(title, pct, indeterminate = false))
+                                                }
                                             }
                                         }
                                     }
                                     read = input.read(buffer)
                                 }
-                                output.fd.sync()
+                                output.flush()
                             }
                         }
                     }
