@@ -38,6 +38,18 @@ object NetworkModule {
             .build()
     }
 
+    /**
+     * File transfers must not inherit the short catalogue call deadline.
+     * Large PDFs and EPUBs can legitimately take longer than metadata requests.
+     */
+    fun createDownloadOkHttpClient(catalogueClient: OkHttpClient): OkHttpClient =
+        catalogueClient.newBuilder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(2, TimeUnit.MINUTES)
+            .writeTimeout(2, TimeUnit.MINUTES)
+            .callTimeout(0, TimeUnit.MILLISECONDS)
+            .build()
+
     fun createGutendexApi(client: OkHttpClient, moshi: Moshi): GutendexApi =
         Retrofit.Builder()
             .baseUrl("https://gutendex.com/")
