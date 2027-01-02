@@ -15,6 +15,7 @@ import com.pooks.app.data.model.BookSource
 import com.pooks.app.data.model.DownloadStatus
 import com.pooks.app.reader.PublicationOpenResult
 import com.pooks.app.util.BookUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -50,7 +51,7 @@ class BookDownloadWorker(
 
         val app = applicationContext as PooksApp
         val bookDao = app.container.database.bookDao()
-        val okHttp = app.container.okHttpClient
+        val okHttp = app.container.downloadOkHttpClient
         val readiumEngine = app.container.readiumEngine
 
         val booksDir = File(applicationContext.filesDir, "books").apply { mkdirs() }
@@ -155,6 +156,9 @@ class BookDownloadWorker(
                             lastDownloadError = validation.userMessage
                         }
                     }
+                } catch (cancelled: CancellationException) {
+                    tempFile.delete()
+                    throw cancelled
                 } catch (e: DownloadHttpException) {
                     lastDownloadError = e.localizedMessage ?: "The download server returned an error."
                     if (e.statusCode == 408 || e.statusCode == 425 || e.statusCode == 429 || e.statusCode in 500..599) {
@@ -199,6 +203,9 @@ class BookDownloadWorker(
                 source = sourceName
             )
             Result.success()
+        } catch (cancelled: CancellationException) {
+            tempFile.delete()
+            throw cancelled
         } catch (e: Exception) {
             tempFile.delete()
             val msg = e.localizedMessage ?: "Download interrupted."
@@ -218,18 +225,22 @@ class BookDownloadWorker(
         format: BookFormat,
         sourceName: String
     ): List<String> {
-        if (sourceName != BookSource.GUTENBERG.name || format != BookFormat.EPUB) {
-            return listOf(originalUrl)
-        }
+        if (sourceName != BookSource.GUTENBERG.name) return listOf(originalUrl)
         val gutenbergId = bookId.removePrefix("pg_").toIntOrNull() ?: return listOf(originalUrl)
         val base = "https://www.gutenberg.org/ebooks/$gutenbergId"
-        return listOf(
-            originalUrl,
-            "$base.epub3.images",
-            "$base.epub3.noimages",
-            "$base.epub.images",
-            "$base.epub.noimages"
-        ).distinct().filter { candidate ->
+        val officialCandidates = when (format) {
+            BookFormat.EPUB -> listOf(
+                "$base.epub3.images",
+                "$base.epub3.noimages",
+                "$base.epub.images",
+                "$base.epub.noimages"
+            )
+            BookFormat.PDF -> listOf(
+                "$base.pdf.images",
+                "$base.pdf.noimages"
+            )
+        }
+        return (listOf(originalUrl) + officialCandidates).distinct().filter { candidate ->
             val uri = runCatching { java.net.URI(candidate) }.getOrNull()
             uri?.scheme == "https" && uri.host in setOf("www.gutenberg.org", "gutenberg.org")
         }
