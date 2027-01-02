@@ -7,7 +7,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
-import com.example.R
+import com.pooks.app.R
 import com.pooks.app.di.AppContainer
 import com.pooks.app.worker.BookDownloadWorker
 import kotlinx.coroutines.CoroutineScope
