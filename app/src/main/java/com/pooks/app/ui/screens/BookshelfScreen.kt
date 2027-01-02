@@ -269,7 +269,7 @@ fun BookshelfScreen(
             } else {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val availableDp = (maxWidth - 32.dp).coerceAtLeast(240.dp)
-                    val booksPerShelf = ((availableDp.value / 124f).toInt()).coerceIn(4, 12)
+                    val booksPerShelf = ((availableDp.value / 116f).toInt()).coerceIn(1, 12)
                     val rows = remember(books, booksPerShelf) { books.chunked(booksPerShelf) }
 
                     LazyColumn(
