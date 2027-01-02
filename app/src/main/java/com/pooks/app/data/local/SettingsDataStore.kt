@@ -72,7 +72,7 @@ class SettingsDataStore(private val context: Context) {
                     ?: ReaderScrollMode.CONTINUOUS,
                 pdfScrollMode = prefs[Keys.PDF_SCROLL_MODE]
                     ?.let { v -> ReaderScrollMode.entries.firstOrNull { it.name == v } }
-                    ?: ReaderScrollMode.PAGINATED,
+                    ?: ReaderScrollMode.CONTINUOUS,
                 pdfFitToWidth = prefs[Keys.PDF_FIT_TO_WIDTH] ?: true,
                 pdfDimMode = prefs[Keys.PDF_DIM_MODE] ?: false,
                 brightness = prefs[Keys.READER_BRIGHTNESS] ?: -1f,
