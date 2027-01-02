@@ -203,7 +203,7 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Project Gutenberg catalog", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                text = if (gutenbergCount > 0) "$gutenbergCount titles indexed offline" else "Not downloaded yet",
+                                text = if (gutenbergCount > 0) "$gutenbergCount titles available in Gutendex" else "Catalogue count not loaded",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                             )
@@ -298,8 +298,10 @@ fun SettingsScreen(
             title = { Text("Credits & Sources") },
             text = {
                 Text(
-                    "• Metadata & covers: Open Library\n" +
-                        "• Public domain books: Project Gutenberg, Standard Ebooks & Wikisource (WS Export)\n" +
+                    "• General book metadata: Open Library\n" +
+                        "• Project Gutenberg catalogue: Gutendex API\n" +
+                        "• Gutenberg EPUB/PDF downloads: Project Gutenberg\n" +
+                        "• Other public-domain books: Standard Ebooks & Wikisource (WS Export)\n" +
                         "• Reader engine: Readium Kotlin Toolkit & PDFium\n" +
                         "• Typography: Cormorant Garamond & Inter"
                 )
