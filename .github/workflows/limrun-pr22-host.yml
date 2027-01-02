@@ -18,6 +18,17 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Generate ephemeral debug keystore
+        run: |
+          keytool -genkeypair \
+            -keystore debug.keystore \
+            -storepass android \
+            -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
       - name: Build exact PR22 debug APK
         run: |
           chmod +x ./gradlew
@@ -32,3 +43,6 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Temporary Limrun PR22 test APK" \
             --notes "Temporary emulator test artifact for PR #22. Not a production release."
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f debug.keystore
