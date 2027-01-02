@@ -3,6 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
@@ -85,14 +86,18 @@ jobs:
         run: rm -f debug.keystore
 
   release:
-    name: Build Pooks Release APK
+    name: Build and publish Pooks Release
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -111,6 +116,7 @@ jobs:
           RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RELEASE_REQUIRED: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: |
           set -euo pipefail
           present=0
@@ -118,6 +124,10 @@ jobs:
             if [ -n "$value" ]; then present=$((present + 1)); fi
           done
           if [ "$present" -eq 0 ]; then
+            if [ "$RELEASE_REQUIRED" = "true" ]; then
+              echo "::error::A tagged public release requires RELEASE_KEYSTORE_B64, STORE_PASSWORD, and KEY_PASSWORD."
+              exit 1
+            fi
             echo "::notice::Release signing secrets are not configured; release APK build is skipped."
             echo "SKIP_RELEASE=true" >> "$GITHUB_ENV"
             exit 0
@@ -140,7 +150,7 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
 
-      - name: Upload signed release APK and AAB
+      - name: Upload signed release APK and AAB as workflow artifacts
         if: env.SKIP_RELEASE != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -150,6 +160,19 @@ jobs:
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub Release with APK and AAB
+        if: startsWith(github.ref, 'refs/tags/v') && env.SKIP_RELEASE != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            app/build/outputs/apk/release/*.apk \
+            app/build/outputs/bundle/release/*.aab \
+            --verify-tag \
+            --title "Pooks $GITHUB_REF_NAME" \
+            --generate-notes
 
       - name: Remove release signing material
         if: always()
