@@ -8,7 +8,7 @@ import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
-import com.example.R
+import com.pooks.app.R
 import com.pooks.app.PooksApp
 import com.pooks.app.data.model.BookFormat
 import com.pooks.app.data.model.BookSource
