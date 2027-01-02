@@ -19,11 +19,23 @@ class InternetArchivePdfResolverTest {
     @Test
     fun selectsOnlyPublicPdfFiles() {
         val files = listOf(
-            InternetArchiveFile("restricted.pdf", "Text PDF", true),
-            InternetArchiveFile("scan.txt", "Text", false),
-            InternetArchiveFile("book.pdf", "Text PDF", false)
+            InternetArchiveFile("restricted.pdf", "Text PDF", true, "9000000"),
+            InternetArchiveFile("cover.pdf", "PDF", false, "12000"),
+            InternetArchiveFile("small_text.pdf", "Text PDF", false, "450000"),
+            InternetArchiveFile("book_text.pdf", "Text PDF", false, "9200000"),
+            InternetArchiveFile("scan.txt", "Text", false, "1000")
         )
-        assertEquals("book.pdf", InternetArchivePdfResolver.selectPdf(files))
+        assertEquals("book_text.pdf", InternetArchivePdfResolver.selectPdf(files))
+    }
+
+    @Test
+    fun selectsLargestTextPdfAndHandlesNumericOrStringSizes() {
+        val files = listOf(
+            InternetArchiveFile("large_scan.pdf", "PDF", false, 20_000_000L),
+            InternetArchiveFile("text.pdf", "Text PDF", false, "1200000"),
+            InternetArchiveFile("cover.pdf", "PDF", false, "5000")
+        )
+        assertEquals("text.pdf", InternetArchivePdfResolver.selectPdf(files))
     }
 
     @Test
