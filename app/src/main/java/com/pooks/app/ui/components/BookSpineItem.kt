@@ -6,13 +6,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,11 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -50,34 +46,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.pooks.app.data.model.BookEntity
-import com.pooks.app.ui.theme.CoolCerulean
-import com.pooks.app.ui.theme.CormorantGaramond
-import com.pooks.app.ui.theme.InterFont
 import com.pooks.app.ui.theme.PooksThemeTokens
-import com.pooks.app.ui.theme.accessibleTextOn
-import com.pooks.app.ui.theme.blendSpineColor
-import kotlin.math.abs
-
-fun spineWidthForBook(pageCount: Int?): Dp {
-    val pages = (pageCount ?: 260).coerceIn(80, 900)
-    val t = (pages - 80f) / (900f - 80f)
-    return (48f + t * 16f).dp // 48–64 dp scaled by page count
-}
-
-fun spineHeightForBook(bookId: String): Dp {
-    val hash = abs(bookId.hashCode()) % 4
-    return when (hash) {
-        0 -> 196.dp
-        1 -> 212.dp
-        2 -> 204.dp
-        else -> 222.dp
-    }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -95,68 +69,43 @@ fun BookSpineItem(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
-    val isNight = PooksThemeTokens.extended.isNight
     val reduceMotion = PooksThemeTokens.extended.reduceMotion
-
     var bounds by remember { mutableStateOf(Rect.Zero) }
     var showMenu by remember { mutableStateOf(false) }
+    val dropOffsetY = remember(book.id) { Animatable(if (isNewlyAdded && !reduceMotion) -72f else 0f) }
 
-    val width = remember(book.pageCount) { spineWidthForBook(book.pageCount) }
-    val height = remember(book.id) { spineHeightForBook(book.id) }
-    val spineColor = remember(book.dominantColor, isNight) {
-        blendSpineColor(book.dominantColor, isNight)
-    }
-    val textColor = remember(spineColor) { accessibleTextOn(spineColor) }
-
-    // Drop-in spring animation for newly added books
-    val dropOffsetY = remember(book.id) { Animatable(if (isNewlyAdded && !reduceMotion) -88f else 0f) }
     LaunchedEffect(isNewlyAdded) {
         if (isNewlyAdded && !reduceMotion) {
-            dropOffsetY.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = 0.56f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
+            dropOffsetY.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow))
         } else {
             dropOffsetY.snapTo(0f)
         }
     }
 
     val pctRead = book.progressPercent.toInt().coerceIn(0, 100)
-    val a11yDesc = "${book.title} by ${book.author}, $pctRead% read" +
-        if (book.isDownloaded) ", downloaded for offline reading" else ""
+    val coverShape = RoundedCornerShape(9.dp)
+    val coverModel: Any? = book.localCoverPath?.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+        ?.takeIf { it.exists() } ?: book.coverUrl
 
     Box(
         modifier = modifier
             .graphicsLayer { translationY = dropOffsetY.value }
-            .onGloballyPositioned { coords -> bounds = coords.boundsInRoot() }
-            .width(width)
-            .height(height)
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
+            .width(112.dp)
+            .height(164.dp)
             .padding(horizontal = 2.dp)
             .testTag("spine_${book.id}")
-            .semantics { contentDescription = a11yDesc }
+            .semantics {
+                contentDescription = "${book.title} by ${book.author}, $pctRead% read" +
+                    if (book.isDownloaded) ", downloaded for offline reading" else ""
+            }
     ) {
-        // Tactile rounded spine body with subtle edge highlights
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .shadow(
-                    elevation = 4.dp,
-                    shape = RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 2.dp, bottomEnd = 2.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.25f)
-                )
-                .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            spineColor.copy(alpha = 0.90f),
-                            spineColor,
-                            spineColor.copy(alpha = 0.85f)
-                        )
-                    )
-                )
+                .shadow(4.dp, coverShape, ambientColor = Color.Black.copy(alpha = 0.24f))
+                .clip(coverShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
                 .combinedClickable(
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -168,150 +117,82 @@ fun BookSpineItem(
                     }
                 )
         ) {
-            // Subtle bookbinding ridges top & bottom
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp)
-                    .width(width - 8.dp)
-                    .height(1.dp)
-                    .background(textColor.copy(alpha = 0.22f))
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp)
-                    .width(width - 8.dp)
-                    .height(1.dp)
-                    .background(textColor.copy(alpha = 0.22f))
-            )
-
-            // Progress bookmark ribbon along top right edge of spine
-            if (pctRead > 0) {
-                val ribbonHeight = (16f + (pctRead / 100f) * 44f).dp
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(end = 6.dp)
-                        .width(6.dp)
-                        .height(ribbonHeight)
-                        .clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
-                        .background(CoolCerulean)
+            if (coverModel != null) {
+                AsyncImage(
+                    model = coverModel,
+                    contentDescription = book.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = book.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
             }
 
-            // Offline indicator dot
+            if (pctRead > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth(pctRead / 100f)
+                        .height(3.dp)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
             if (book.isDownloaded) {
                 Icon(
                     imageVector = Icons.Outlined.CloudDone,
-                    contentDescription = null,
-                    tint = textColor.copy(alpha = 0.55f),
+                    contentDescription = "Downloaded",
+                    tint = Color.White,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp)
-                        .width(10.dp)
-                        .height(10.dp)
-                )
-            }
-
-            // Rotated title & author centered along the spine
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .graphicsLayer {
-                        rotationZ = -90f
-                        transformOrigin = TransformOrigin.Center
-                    }
-                    .width(height - 44.dp)
-                    .padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = book.title,
-                    fontFamily = CormorantGaramond,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = book.author,
-                    fontFamily = InterFont,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 9.sp,
-                    color = textColor.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.48f), RoundedCornerShape(20.dp))
+                        .padding(3.dp)
                 )
             }
         }
 
-        // Long-press context menu
-        DropdownMenu(
-            expanded = showMenu,
-            onDismissRequest = { showMenu = false }
-        ) {
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
             DropdownMenuItem(
                 text = { Text("View Info") },
                 leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                onClick = {
-                    showMenu = false
-                    onViewInfo(bounds)
-                }
+                onClick = { showMenu = false; onViewInfo(bounds) }
             )
             DropdownMenuItem(
                 text = { Text(if (isReorderMode) "Done moving" else "Move on shelf") },
                 leadingIcon = { Icon(Icons.Outlined.DragIndicator, contentDescription = null) },
-                onClick = {
-                    showMenu = false
-                    onMoveStart()
-                }
+                onClick = { showMenu = false; onMoveStart() }
             )
             if (isReorderMode) {
-                DropdownMenuItem(
-                    text = { Text("Move left") },
-                    onClick = {
-                        showMenu = false
-                        onMoveLeft()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Move right") },
-                    onClick = {
-                        showMenu = false
-                        onMoveRight()
-                    }
-                )
+                DropdownMenuItem(text = { Text("Move left") }, onClick = { showMenu = false; onMoveLeft() })
+                DropdownMenuItem(text = { Text("Move right") }, onClick = { showMenu = false; onMoveRight() })
             }
             DropdownMenuItem(
                 text = { Text("Remove from shelf") },
                 leadingIcon = { Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = null) },
-                onClick = {
-                    showMenu = false
-                    onRemove()
-                }
+                onClick = { showMenu = false; onRemove() }
             )
             if (book.isDownloaded) {
                 DropdownMenuItem(
-                    text = {
-                        Text(
-                            "Delete downloaded file",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    },
+                    text = { Text("Delete downloaded file", color = MaterialTheme.colorScheme.error) },
                     leadingIcon = {
-                        Icon(
-                            Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                     },
-                    onClick = {
-                        showMenu = false
-                        onDeleteFile()
-                    }
+                    onClick = { showMenu = false; onDeleteFile() }
                 )
             }
         }
