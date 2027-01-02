@@ -46,7 +46,7 @@ webkit = "1.18.0"
 readium = "3.4.0"
 appcompat = "1.7.0"
 fragmentKtx = "1.8.6"
-workRuntime = "2.10.0"
+workRuntime = "2.12.0"
 paletteKtx = "1.0.0"
 desugarJdkLibs = "2.1.5"
 
