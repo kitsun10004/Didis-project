@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -21,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +57,18 @@ class OnlineBookActivity : ComponentActivity() {
             var progress by remember { mutableIntStateOf(0) }
             var pageTitle by remember { mutableStateOf(title) }
             var canGoBack by remember { mutableStateOf(false) }
+            var loadError by remember { mutableStateOf<String?>(null) }
+            val timeoutHandler = remember { Handler(Looper.getMainLooper()) }
+            val timeoutRunnable = remember {
+                Runnable {
+                    loadError = "This page is taking too long to load. Check your connection and retry."
+                    progress = 0
+                }
+            }
+            DisposableEffect(Unit) {
+                onDispose { timeoutHandler.removeCallbacks(timeoutRunnable) }
+            }
+
             BackHandler(enabled = canGoBack) {
                 webView?.goBack()
                 canGoBack = webView?.canGoBack() == true
@@ -72,11 +88,26 @@ class OnlineBookActivity : ComponentActivity() {
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                         )
-                        if (progress in 1..99) {
+                        if (progress in 1..99 && loadError == null) {
                             LinearProgressIndicator(
                                 progress = { progress / 100f },
                                 modifier = Modifier.fillMaxWidth().height(2.dp)
                             )
+                        }
+                        loadError?.let { message ->
+                            Text(
+                                text = message,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                            TextButton(
+                                onClick = {
+                                    loadError = null
+                                    progress = 0
+                                    webView?.reload()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Retry loading") }
                         }
                         AndroidView(
                             modifier = Modifier.weight(1f),
@@ -92,20 +123,49 @@ class OnlineBookActivity : ComponentActivity() {
                                         override fun shouldOverrideUrlLoading(
                                             view: WebView,
                                             request: WebResourceRequest
-                                        ): Boolean {
-                                            val uri = request.url
-                                            return !isAllowed(uri)
-                                        }
+                                        ): Boolean = !isAllowed(request.url)
+
                                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                            loadError = null
+                                            progress = 0
+                                            canGoBack = view?.canGoBack() == true
+                                            timeoutHandler.removeCallbacks(timeoutRunnable)
+                                            timeoutHandler.postDelayed(timeoutRunnable, PAGE_TIMEOUT_MS)
+                                        }
+
+                                        override fun onPageFinished(view: WebView?, url: String?) {
+                                            timeoutHandler.removeCallbacks(timeoutRunnable)
+                                            progress = 100
                                             canGoBack = view?.canGoBack() == true
                                         }
-                                        override fun onPageFinished(view: WebView?, url: String?) {
-                                            canGoBack = view?.canGoBack() == true
+
+                                        override fun onReceivedError(
+                                            view: WebView?,
+                                            request: WebResourceRequest?,
+                                            error: WebResourceError?
+                                        ) {
+                                            if (request?.isForMainFrame == true) {
+                                                timeoutHandler.removeCallbacks(timeoutRunnable)
+                                                loadError = "Couldn't load this Gutenberg page. Check your connection and retry."
+                                                progress = 0
+                                            }
+                                        }
+
+                                        override fun onReceivedHttpError(
+                                            view: WebView?,
+                                            request: WebResourceRequest?,
+                                            errorResponse: android.webkit.WebResourceResponse?
+                                        ) {
+                                            if (request?.isForMainFrame == true) {
+                                                timeoutHandler.removeCallbacks(timeoutRunnable)
+                                                loadError = "Gutenberg returned an HTTP error. Please retry later."
+                                                progress = 0
+                                            }
                                         }
                                     }
                                     webChromeClient = object : WebChromeClient() {
                                         override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                            progress = newProgress
+                                            if (loadError == null) progress = newProgress
                                         }
                                         override fun onReceivedTitle(view: WebView?, titleValue: String?) {
                                             if (!titleValue.isNullOrBlank()) pageTitle = titleValue
@@ -137,6 +197,7 @@ class OnlineBookActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val PAGE_TIMEOUT_MS = 30_000L
         private const val EXTRA_BOOK_ID = "book_id"
         private const val EXTRA_TITLE = "book_title"
 

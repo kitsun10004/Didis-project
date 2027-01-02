@@ -9,6 +9,7 @@ import com.pooks.app.data.remote.GutendexBook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -24,11 +25,6 @@ class GutenbergCatalogRepository(
         private const val MAX_PAGE_SIZE = 32
         private const val SEARCH_CACHE_TTL_MS = 5 * 60 * 1000L
 
-        fun officialEpubUrl(gutenbergId: Int): String =
-            "https://www.gutenberg.org/ebooks/$gutenbergId.epub3.images"
-
-        fun officialPdfUrl(gutenbergId: Int): String =
-            "https://www.gutenberg.org/ebooks/$gutenbergId.pdf.images"
     }
 
     private data class CachedSearch(val createdAt: Long, val entries: List<GutenbergEntryEntity>)
@@ -56,25 +52,30 @@ class GutenbergCatalogRepository(
         val searchTerm = query?.trim()?.takeIf { it.isNotEmpty() }
         val topicTerm = topic?.trim()?.takeIf { it.isNotEmpty() }
 
-        val firstPage = gutendexApi.getBooks(
-            search = searchTerm,
-            topic = topicTerm,
-            languages = languages,
-            sort = sort,
-            page = apiPage
-        )
-        val matches = firstPage.results.drop(offsetWithinPage).toMutableList()
-        if (matches.size < requestedSize && firstPage.next != null) {
-            val nextPage = gutendexApi.getBooks(
+        // Bound the complete Gutendex request, including optional pagination.
+        // This leaves time for the secondary catalogue to respond instead of letting
+        // one stalled primary request consume the screen's entire loading budget.
+        val entries = withTimeout(7_000L) {
+            val firstPage = gutendexApi.getBooks(
                 search = searchTerm,
                 topic = topicTerm,
                 languages = languages,
                 sort = sort,
-                page = apiPage + 1
+                page = apiPage
             )
-            matches.addAll(nextPage.results)
+            val matches = firstPage.results.drop(offsetWithinPage).toMutableList()
+            if (matches.size < requestedSize && firstPage.next != null) {
+                val nextPage = gutendexApi.getBooks(
+                    search = searchTerm,
+                    topic = topicTerm,
+                    languages = languages,
+                    sort = sort,
+                    page = apiPage + 1
+                )
+                matches.addAll(nextPage.results)
+            }
+            matches.take(requestedSize).map(::toEntry)
         }
-        val entries = matches.take(requestedSize).map(::toEntry)
         searchCache[cacheKey] = CachedSearch(now, entries)
         // Keep the in-memory cache bounded on low-memory devices.
         if (searchCache.size > 80) {
@@ -112,7 +113,7 @@ class GutenbergCatalogRepository(
 
         val epubUrl = validGutenbergUrl(
             book.formats.entries.firstOrNull { it.key.startsWith("application/epub+zip") }?.value
-        ) ?: officialEpubUrl(book.id)
+        )
         val pdfUrl = validGutenbergUrl(
             book.formats.entries.firstOrNull { it.key.startsWith("application/pdf") }?.value
         )
@@ -120,17 +121,19 @@ class GutenbergCatalogRepository(
         val language = book.languages.firstOrNull()
 
         return buildList {
-            add(
-                DownloadOption(
-                    id = "pg_${book.id}_epub",
-                    source = BookSource.GUTENBERG,
-                    format = BookFormat.EPUB,
-                    downloadUrl = epubUrl,
-                    title = book.title,
-                    author = author,
-                    language = language
+            if (epubUrl != null) {
+                add(
+                    DownloadOption(
+                        id = "pg_${book.id}_epub",
+                        source = BookSource.GUTENBERG,
+                        format = BookFormat.EPUB,
+                        downloadUrl = epubUrl,
+                        title = book.title,
+                        author = author,
+                        language = language
+                    )
                 )
-            )
+            }
             if (pdfUrl != null) {
                 add(
                     DownloadOption(

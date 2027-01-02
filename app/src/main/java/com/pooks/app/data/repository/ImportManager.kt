@@ -12,8 +12,10 @@ import com.pooks.app.reader.ReadiumEngine
 import com.pooks.app.util.BookUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
 
@@ -111,14 +113,32 @@ class ImportManager(
         title: String,
         author: String
     ): Result<BookEntity> = withContext(Dispatchers.IO) {
+        val ext = pending.extracted.format.extension
+        val bookId = "local_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val destFile = File(booksDir, "$bookId.$ext")
+        val stagingFile = File(booksDir, "$bookId.$ext.part")
+        var promoted = false
+        var databaseCommitted = false
         try {
-            val ext = pending.extracted.format.extension
-            val bookId = "local_${UUID.randomUUID().toString().replace("-", "").take(16)}"
-            val destFile = File(booksDir, "$bookId.$ext")
-            if (!pending.tempFile.renameTo(destFile)) {
-                pending.tempFile.copyTo(destFile, overwrite = true)
-                pending.tempFile.delete()
+            if (!pending.tempFile.isFile || pending.tempFile.length() <= 0L) {
+                return@withContext Result.failure(
+                    IllegalStateException("The staged import is missing or empty. Please select the file again.")
+                )
             }
+
+            // Keep the original staged file intact until the database commit succeeds.
+            // Copy into a private .part file, flush it, then atomically promote it.
+            FileInputStream(pending.tempFile).use { input ->
+                FileOutputStream(stagingFile).use { output ->
+                    input.copyTo(output, bufferSize = 64 * 1024)
+                    output.fd.sync()
+                }
+            }
+            if (!stagingFile.renameTo(destFile)) {
+                throw IllegalStateException("Couldn't prepare the imported book in storage.")
+            }
+            promoted = true
+
             val now = System.currentTimeMillis()
             val book = BookEntity(
                 id = bookId,
@@ -142,11 +162,19 @@ class ImportManager(
                 updatedAt = now,
                 onShelf = true
             )
-            libraryRepository.upsertBook(book)
+            withContext(NonCancellable) { libraryRepository.upsertBook(book) }
+            databaseCommitted = true
+
+            // The database now owns the promoted file. Only now discard the staging copy.
+            pending.tempFile.delete()
             Result.success(book)
         } catch (cancelled: CancellationException) {
+            stagingFile.delete()
+            if (promoted && !databaseCommitted) destFile.delete()
             throw cancelled
         } catch (e: Exception) {
+            stagingFile.delete()
+            if (promoted && !databaseCommitted) destFile.delete()
             Result.failure(e)
         }
     }

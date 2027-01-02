@@ -21,7 +21,7 @@ import com.pooks.app.data.model.HighlightEntity
         GutenbergFtsEntity::class
     ],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class PooksDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
@@ -40,7 +40,7 @@ abstract class PooksDatabase : RoomDatabase() {
                     PooksDatabase::class.java,
                     "pooks_library.db"
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    // Destructive fallback is intentionally disabled to protect local library data.
                     .build()
                     .also { instance = it }
             }
