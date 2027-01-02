@@ -223,14 +223,16 @@ class BookDownloadWorker(
         originalUrl: String,
         sourceName: String
     ): List<String> {
-        // Use only the format URL supplied by Gutendex. Do not manufacture
-        // PDF/EPUB endpoints: Gutenberg does not publish every format for every title.
-        if (sourceName != BookSource.GUTENBERG.name) return listOf(originalUrl)
         val uri = runCatching { java.net.URI(originalUrl) }.getOrNull() ?: return emptyList()
-        return if (
-            uri.scheme == "https" &&
-            uri.host in setOf("www.gutenberg.org", "gutenberg.org")
-        ) listOf(originalUrl) else emptyList()
+        if (uri.scheme != "https") return emptyList()
+        val allowedHosts = when (sourceName) {
+            BookSource.GUTENBERG.name -> setOf("www.gutenberg.org", "gutenberg.org")
+            BookSource.WIKISOURCE.name -> setOf("ws-export-app.wmcloud.org")
+            BookSource.STANDARD_EBOOKS.name -> setOf("standardebooks.org", "www.standardebooks.org")
+            BookSource.INTERNET_ARCHIVE.name -> setOf("archive.org", "www.archive.org")
+            else -> emptySet()
+        }
+        return if (uri.host in allowedHosts) listOf(originalUrl) else emptyList()
     }
 
     private fun buildNotification(title: String, progress: Int, indeterminate: Boolean) =
