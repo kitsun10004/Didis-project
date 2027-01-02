@@ -231,8 +231,6 @@ fun InfoScreen(
                                 val onlineUrl = "https://www.gutenberg.org/ebooks/$gutenbergId"
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(onlineUrl)))
-                                }.onFailure {
-                                    snackbarHostState.showSnackbar("No browser is available to open this book.")
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().height(40.dp)
