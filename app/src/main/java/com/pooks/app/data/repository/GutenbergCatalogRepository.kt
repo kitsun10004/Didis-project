@@ -36,14 +36,32 @@ class GutenbergCatalogRepository(
         sort: String = "popular",
         languages: String? = null
     ): List<GutenbergEntryEntity> = withContext(Dispatchers.IO) {
-        val response = gutendexApi.getBooks(
-            search = query?.trim()?.takeIf { it.isNotEmpty() },
-            topic = topic?.trim()?.takeIf { it.isNotEmpty() },
+        val requestedSize = pageSize.coerceIn(1, MAX_PAGE_SIZE)
+        val offset = page.coerceAtLeast(0) * requestedSize
+        val apiPage = (offset / MAX_PAGE_SIZE) + 1
+        val offsetWithinPage = offset % MAX_PAGE_SIZE
+        val searchTerm = query?.trim()?.takeIf { it.isNotEmpty() }
+        val topicTerm = topic?.trim()?.takeIf { it.isNotEmpty() }
+
+        val firstPage = gutendexApi.getBooks(
+            search = searchTerm,
+            topic = topicTerm,
             languages = languages,
             sort = sort,
-            page = (page + 1).coerceAtLeast(1)
+            page = apiPage
         )
-        response.results.take(pageSize.coerceIn(1, MAX_PAGE_SIZE)).map(::toEntry)
+        val matches = firstPage.results.drop(offsetWithinPage).toMutableList()
+        if (matches.size < requestedSize && firstPage.next != null) {
+            val nextPage = gutendexApi.getBooks(
+                search = searchTerm,
+                topic = topicTerm,
+                languages = languages,
+                sort = sort,
+                page = apiPage + 1
+            )
+            matches.addAll(nextPage.results)
+        }
+        matches.take(requestedSize).map(::toEntry)
     }
 
     suspend fun getBook(gutenbergId: Int): GutendexBook? =
