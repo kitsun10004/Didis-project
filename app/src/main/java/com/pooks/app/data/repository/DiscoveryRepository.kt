@@ -149,6 +149,86 @@ class DiscoveryRepository(
         val shelfBooks = libraryRepository.getAllBooksOnce().filter { it.onShelf }
         val shelfKeys = shelfBooks.flatMap { listOfNotNull(it.id, it.openLibraryKey, it.isbn) }.toSet()
 
+        // Author selection is a distinct search mode. Do not treat the person's name
+        // as an ordinary title query or stop after the first catalogue returns results.
+        val authorMatch = Regex("(?i)^inauthor:\\s*\"?(.+?)\"?$").matchEntire(cleanQuery)
+        if (authorMatch != null) {
+            val person = authorMatch.groupValues[1].trim().trim('"')
+            if (person.isBlank()) return@withContext Result.success(emptyList())
+            fun normalized(value: String) = value.lowercase()
+                .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+                .replace(Regex("\\s+"), " ").trim()
+            val wanted = normalized(person)
+            fun matchesAuthor(value: String): Boolean {
+                val candidate = normalized(value)
+                return candidate == wanted || candidate.contains(wanted)
+            }
+
+            val pgDeferred = async {
+                runCatching {
+                    gutenbergRepository.search(query = person, page = page, pageSize = pageSize)
+                        .filter { matchesAuthor(it.authors) }
+                        .map { entry ->
+                            DiscoveryBook(
+                                id = "pg_${entry.gutenbergId}",
+                                title = entry.title,
+                                author = entry.authors,
+                                publishedYear = entry.issuedDate?.take(4),
+                                language = entry.language,
+                                categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+                                coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
+                                source = BookSource.GUTENBERG,
+                                hasFreeDownload = true,
+                                onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
+                            )
+                        }
+                }
+            }
+            val olDeferred = async {
+                if (freeOnly) Result.success(emptyList()) else runCatching {
+                    val response = openLibraryApi.search(
+                        query = "author:$person",
+                        page = page + 1,
+                        limit = pageSize
+                    )
+                    response.docs.orEmpty().mapNotNull { doc ->
+                        val authors = doc.authorName.orEmpty()
+                        if (authors.none(::matchesAuthor)) return@mapNotNull null
+                        val title = doc.title?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val workKey = doc.key ?: return@mapNotNull null
+                        val id = "ol_${workKey.substringAfterLast('/')}"
+                        val isbn = doc.isbn?.firstOrNull()
+                        DiscoveryBook(
+                            id = id,
+                            title = title,
+                            author = authors.joinToString(", ").ifBlank { "Unknown" },
+                            isbn = isbn,
+                            openLibraryKey = workKey,
+                            publishedYear = doc.firstPublishYear?.toString(),
+                            pageCount = doc.pagesMedian,
+                            language = doc.language?.firstOrNull(),
+                            rating = doc.ratingsAverage,
+                            categories = doc.subject?.take(4).orEmpty(),
+                            coverUrl = openLibraryCoverUrl(doc.coverId, "M"),
+                            source = BookSource.OPEN_LIBRARY,
+                            hasFreeDownload = !doc.ia.isNullOrEmpty(),
+                            onShelf = shelfKeys.contains(id) ||
+                                shelfKeys.contains(workKey) ||
+                                (isbn != null && shelfKeys.contains(isbn))
+                        )
+                    }
+                }
+            }
+            val pgResult = pgDeferred.await()
+            val olResult = olDeferred.await()
+            val combined = pgResult.getOrNull().orEmpty() + olResult.getOrNull().orEmpty()
+            if (combined.isNotEmpty()) {
+                return@withContext Result.success(combined.distinctBy { it.id })
+            }
+            val error = pgResult.exceptionOrNull() ?: olResult.exceptionOrNull()
+            return@withContext if (error != null) Result.failure(error) else Result.success(emptyList())
+        }
+
         if (freeOnly) {
             val pgResult = runCatching {
                 gutenbergRepository.search(
