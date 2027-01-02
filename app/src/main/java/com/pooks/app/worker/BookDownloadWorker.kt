@@ -75,59 +75,85 @@ class BookDownloadWorker(
         bookDao.updateDownloadState(bookId, DownloadStatus.DOWNLOADING.name, 0, null, id.toString())
 
         try {
-            val request = Request.Builder().url(url).build()
-            okHttp.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    val msg = "Download failed (HTTP ${response.code})."
-                    bookDao.updateDownloadState(bookId, DownloadStatus.FAILED.name, 0, msg, id.toString())
-                    return@withContext Result.failure()
-                }
-                val body = response.body ?: run {
-                    bookDao.updateDownloadState(bookId, DownloadStatus.FAILED.name, 0, "Empty response from server.", id.toString())
-                    return@withContext Result.failure()
-                }
+            val candidates = downloadCandidates(url, bookId, format, sourceName)
+            var downloadedAndValidated = false
+            var lastDownloadError: String? = null
+            var validationFailure: PublicationOpenResult.Failure? = null
 
-                val totalBytes = body.contentLength()
-                var downloaded = 0L
-                var lastProgress = -1
-
-                body.byteStream().use { input ->
-                    FileOutputStream(tempFile).use { output ->
-                        val buffer = ByteArray(16 * 1024)
-                        var read = input.read(buffer)
-                        while (read != -1) {
-                            if (isStopped) {
-                                tempFile.delete()
-                                bookDao.updateDownloadState(bookId, DownloadStatus.NONE.name, 0, null, null)
-                                return@withContext Result.failure()
-                            }
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            if (totalBytes > 0) {
-                                val pct = ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 99)
-                                if (pct != lastProgress) {
-                                    lastProgress = pct
-                                    bookDao.updateDownloadState(bookId, DownloadStatus.DOWNLOADING.name, pct, null, id.toString())
-                                    runCatching {
-                                        notificationManager.notify(notifId, buildNotification(title, pct, indeterminate = false))
-                                    }
-                                }
-                            }
-                            read = input.read(buffer)
+            for (candidate in candidates) {
+                tempFile.delete()
+                try {
+                    val request = Request.Builder()
+                        .url(candidate)
+                        .header("Accept", "application/epub+zip, application/pdf, application/octet-stream, */*")
+                        .build()
+                    okHttp.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw java.io.IOException("HTTP ${response.code}")
                         }
-                        output.fd.sync()
+                        val body = response.body
+                            ?: throw java.io.IOException("The server returned an empty file.")
+                        val contentType = body.contentType()?.toString()?.lowercase().orEmpty()
+                        if (contentType.contains("text/html")) {
+                            throw java.io.IOException("The server returned a web page instead of a book file.")
+                        }
+
+                        val totalBytes = body.contentLength()
+                        var downloaded = 0L
+                        var lastProgress = -1
+                        body.byteStream().use { input ->
+                            FileOutputStream(tempFile).use { output ->
+                                val buffer = ByteArray(16 * 1024)
+                                var read = input.read(buffer)
+                                while (read != -1) {
+                                    if (isStopped) {
+                                        tempFile.delete()
+                                        bookDao.updateDownloadState(bookId, DownloadStatus.NONE.name, 0, null, null)
+                                        return@withContext Result.failure()
+                                    }
+                                    output.write(buffer, 0, read)
+                                    downloaded += read
+                                    if (totalBytes > 0) {
+                                        val pct = ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 99)
+                                        if (pct != lastProgress) {
+                                            lastProgress = pct
+                                            bookDao.updateDownloadState(bookId, DownloadStatus.DOWNLOADING.name, pct, null, id.toString())
+                                            runCatching {
+                                                notificationManager.notify(notifId, buildNotification(title, pct, indeterminate = false))
+                                            }
+                                        }
+                                    }
+                                    read = input.read(buffer)
+                                }
+                                output.fd.sync()
+                            }
+                        }
                     }
+
+                    if (tempFile.length() < 64L) {
+                        throw java.io.IOException("The downloaded file is incomplete.")
+                    }
+                    when (val validation = readiumEngine.validateFile(tempFile)) {
+                        is PublicationOpenResult.Success -> {
+                            downloadedAndValidated = true
+                            break
+                        }
+                        is PublicationOpenResult.Failure -> {
+                            validationFailure = validation
+                            lastDownloadError = validation.userMessage
+                        }
+                    }
+                } catch (e: Exception) {
+                    lastDownloadError = e.localizedMessage ?: "Download failed."
                 }
             }
 
-            // Validate downloaded file opens cleanly with Readium before moving to final path
-            val validation = readiumEngine.validateFile(tempFile)
-            if (validation is PublicationOpenResult.Failure) {
+            if (!downloadedAndValidated) {
                 tempFile.delete()
-                bookDao.updateDownloadState(
-                    bookId, DownloadStatus.FAILED.name, 0,
-                    validation.userMessage, id.toString()
-                )
+                val message = validationFailure?.userMessage
+                    ?: lastDownloadError
+                    ?: "The book could not be downloaded from Project Gutenberg. Please retry."
+                bookDao.updateDownloadState(bookId, DownloadStatus.FAILED.name, 0, message, id.toString())
                 return@withContext Result.failure()
             }
 
@@ -154,6 +180,29 @@ class BookDownloadWorker(
             val msg = e.localizedMessage ?: "Download interrupted. Please retry."
             bookDao.updateDownloadState(bookId, DownloadStatus.FAILED.name, 0, msg, id.toString())
             Result.retry()
+        }
+    }
+
+    private fun downloadCandidates(
+        originalUrl: String,
+        bookId: String,
+        format: BookFormat,
+        sourceName: String
+    ): List<String> {
+        if (sourceName != BookSource.GUTENBERG.name || format != BookFormat.EPUB) {
+            return listOf(originalUrl)
+        }
+        val gutenbergId = bookId.removePrefix("pg_").toIntOrNull() ?: return listOf(originalUrl)
+        val base = "https://www.gutenberg.org/ebooks/$gutenbergId"
+        return listOf(
+            originalUrl,
+            "$base.epub3.images",
+            "$base.epub3.noimages",
+            "$base.epub.images",
+            "$base.epub.noimages"
+        ).distinct().filter { candidate ->
+            val uri = runCatching { java.net.URI(candidate) }.getOrNull()
+            uri?.scheme == "https" && uri.host in setOf("www.gutenberg.org", "gutenberg.org")
         }
     }
 
