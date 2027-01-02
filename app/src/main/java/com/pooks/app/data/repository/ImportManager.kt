@@ -10,6 +10,7 @@ import com.pooks.app.data.model.DownloadStatus
 import com.pooks.app.reader.ExtractedBookMetadata
 import com.pooks.app.reader.ReadiumEngine
 import com.pooks.app.util.BookUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -63,6 +64,9 @@ class ImportManager(
                     output.fd.sync()
                 }
             }
+        } catch (cancelled: CancellationException) {
+            tempFile.delete()
+            throw cancelled
         } catch (e: Exception) {
             tempFile.delete()
             return@withContext Result.failure(
@@ -130,6 +134,8 @@ class ImportManager(
             )
             libraryRepository.upsertBook(book)
             Result.success(book)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Result.failure(e)
         }
