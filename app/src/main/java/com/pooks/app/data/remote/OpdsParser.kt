@@ -4,6 +4,7 @@ import android.util.Xml
 import com.pooks.app.data.model.BookFormat
 import com.pooks.app.data.model.BookSource
 import com.pooks.app.data.model.DownloadOption
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -49,6 +50,8 @@ class StandardEbooksClient(private val okHttpClient: OkHttpClient) {
                     }
                     parsed
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 existing ?: emptyList()
             }
