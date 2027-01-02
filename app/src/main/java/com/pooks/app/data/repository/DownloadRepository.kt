@@ -43,13 +43,13 @@ class DownloadRepository(
 
         val booksDir = File(context.filesDir, "books").apply { mkdirs() }
         if (!BookUtils.hasEnoughFreeSpace(booksDir, 40L * 1024L * 1024L)) {
-            return Result.failure(IllegalStateException("Not enough free storage space to download this book."))
+            return@withContext Result.failure(IllegalStateException("Not enough free storage space to download this book."))
         }
 
         // Ensure book record exists in Room
         val existing = bookDao.getBookById(bookDetail.id)
         if (existing?.isDownloaded == true) {
-            return Result.failure(IllegalStateException("This book is already downloaded."))
+            return@withContext Result.failure(IllegalStateException("This book is already downloaded."))
         }
 
         val now = System.currentTimeMillis()
