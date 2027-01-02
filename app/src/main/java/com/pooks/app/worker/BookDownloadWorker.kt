@@ -225,25 +225,14 @@ class BookDownloadWorker(
         format: BookFormat,
         sourceName: String
     ): List<String> {
+        // Use only the format URL supplied by Gutendex. Do not manufacture
+        // PDF/EPUB endpoints: Gutenberg does not publish every format for every title.
         if (sourceName != BookSource.GUTENBERG.name) return listOf(originalUrl)
-        val gutenbergId = bookId.removePrefix("pg_").toIntOrNull() ?: return listOf(originalUrl)
-        val base = "https://www.gutenberg.org/ebooks/$gutenbergId"
-        val officialCandidates = when (format) {
-            BookFormat.EPUB -> listOf(
-                "$base.epub3.images",
-                "$base.epub3.noimages",
-                "$base.epub.images",
-                "$base.epub.noimages"
-            )
-            BookFormat.PDF -> listOf(
-                "$base.pdf.images",
-                "$base.pdf.noimages"
-            )
-        }
-        return (listOf(originalUrl) + officialCandidates).distinct().filter { candidate ->
-            val uri = runCatching { java.net.URI(candidate) }.getOrNull()
-            uri?.scheme == "https" && uri.host in setOf("www.gutenberg.org", "gutenberg.org")
-        }
+        val uri = runCatching { java.net.URI(originalUrl) }.getOrNull() ?: return emptyList()
+        return if (
+            uri.scheme == "https" &&
+            uri.host in setOf("www.gutenberg.org", "gutenberg.org")
+        ) listOf(originalUrl) else emptyList()
     }
 
     private fun buildNotification(title: String, progress: Int, indeterminate: Boolean) =
