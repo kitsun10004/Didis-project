@@ -115,7 +115,7 @@ class GutenbergCatalogRepository(
         }
 
     suspend fun getCatalogCount(): Int = withContext(Dispatchers.IO) {
-        gutendexApi.getBooks(page = 1).count
+        runCatching { gutendexApi.getBooks(page = 1).count }.getOrDefault(0)
     }
 
     fun toEntry(book: GutendexBook): GutenbergEntryEntity = GutenbergEntryEntity(
