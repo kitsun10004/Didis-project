@@ -6,6 +6,7 @@ import com.pooks.app.data.model.DownloadOption
 import com.pooks.app.data.model.GutenbergEntryEntity
 import com.pooks.app.data.remote.GutendexApi
 import com.pooks.app.data.remote.GutendexBook
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -85,7 +86,7 @@ class GutenbergCatalogRepository(
 
     suspend fun getBook(gutenbergId: Int): GutendexBook? =
         withContext(Dispatchers.IO) {
-            runCatching { gutendexApi.getBook(gutenbergId) }.getOrNull()
+            cancellableRunCatching { gutendexApi.getBook(gutenbergId) }.getOrNull()
         }
 
     suspend fun findMatchingDownloads(title: String, language: String?): List<DownloadOption> =
@@ -148,11 +149,11 @@ class GutenbergCatalogRepository(
 
     suspend fun ensureCatalogFresh(forceRefresh: Boolean = false): Result<Int> =
         withContext(Dispatchers.IO) {
-            runCatching { gutendexApi.getBooks(page = 1).count }
+            cancellableRunCatching { gutendexApi.getBooks(page = 1).count }
         }
 
     suspend fun getCatalogCount(): Int = withContext(Dispatchers.IO) {
-        runCatching { gutendexApi.getBooks(page = 1).count }.getOrDefault(0)
+        cancellableRunCatching { gutendexApi.getBooks(page = 1).count }.getOrDefault(0)
     }
 
     fun toEntry(book: GutendexBook): GutenbergEntryEntity = GutenbergEntryEntity(
@@ -172,3 +173,13 @@ class GutenbergCatalogRepository(
     fun description(book: GutendexBook): String? =
         book.summaries.firstOrNull()?.takeIf { it.isNotBlank() }
 }
+
+
+private suspend fun <T> cancellableRunCatching(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
