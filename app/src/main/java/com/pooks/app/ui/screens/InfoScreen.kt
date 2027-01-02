@@ -94,6 +94,7 @@ fun InfoScreen(
     onDownloadClick: () -> Unit,
     onCancelDownload: () -> Unit,
     onReadClick: () -> Unit,
+    onReadOnline: () -> Unit,
     onImportOwnFile: () -> Unit,
     onOpenRelatedBook: (DiscoveryBook) -> Unit,
     onMessageShown: () -> Unit
@@ -156,6 +157,19 @@ fun InfoScreen(
                             IconButton(onClick = onCancelDownload) {
                                 Icon(Icons.Outlined.Close, contentDescription = "Cancel download")
                             }
+                        }
+                    }
+
+                    if (detail.source == BookSource.GUTENBERG && detail.id.startsWith("pg_")) {
+                        OutlinedButton(
+                            onClick = onReadOnline,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("info_read_online_button")
+                        ) {
+                            Text("Read online")
                         }
                     }
 

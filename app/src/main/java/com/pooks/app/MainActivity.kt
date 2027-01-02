@@ -41,6 +41,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pooks.app.data.model.DiscoveryBook
 import com.pooks.app.reader.ReaderActivity
+import com.pooks.app.reader.OnlineBookActivity
 import com.pooks.app.ui.components.AddBookPanel
 import com.pooks.app.ui.components.BookOpeningOrigin
 import com.pooks.app.ui.components.BookOpeningOverlay
@@ -445,6 +446,9 @@ private fun PooksRootApp(
                 onCancelDownload = { infoVm.cancelDownload() },
                 onReadClick = {
                     context.startActivity(ReaderActivity.createIntent(context, detail.id))
+                },
+                onReadOnline = {
+                    context.startActivity(OnlineBookActivity.createIntent(context, detail.id, detail.title))
                 },
                 onImportOwnFile = openSafPicker,
                 onOpenRelatedBook = { related ->

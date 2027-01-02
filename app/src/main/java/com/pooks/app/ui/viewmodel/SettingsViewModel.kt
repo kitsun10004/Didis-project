@@ -140,7 +140,14 @@ class SettingsViewModel(
     fun deleteAccount(onDone: () -> Unit) {
         viewModelScope.launch {
             _isBusy.value = true
-            syncRepository.deleteUserCloudData()
+            val cloudDeletion = syncRepository.deleteUserCloudData()
+            if (cloudDeletion.isFailure) {
+                _isBusy.value = false
+                _statusMessage.value = cloudDeletion.exceptionOrNull()?.localizedMessage
+                    ?: "Couldn't delete synced library data. Your account is still active; try again."
+                return@launch
+            }
+
             val res = authRepository.deleteAccount()
             _isBusy.value = false
             res.onSuccess {
