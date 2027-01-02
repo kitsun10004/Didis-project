@@ -124,7 +124,7 @@ class DiscoveryRepository(
         withContext(Dispatchers.IO) {
             try {
                 if (query.isBlank()) {
-                    val booksResult = searchBooks(genre.apiQuery, page = 0, pageSize = 32, freeOnly = false)
+                    val booksResult = getPopularBooks(genre = genre, page = 0, pageSize = 32, freeOnly = false)
                     val authors = booksResult.getOrNull().orEmpty()
                         .map { it.author.trim() }
                         .filter { it.isNotEmpty() && !it.equals("Unknown", ignoreCase = true) }
