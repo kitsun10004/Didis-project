@@ -44,8 +44,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.pooks.app.R
 import com.pooks.app.data.model.AppPreferences
 import com.pooks.app.data.model.ThemeMode
 import com.pooks.app.data.repository.AuthUser
@@ -73,6 +74,7 @@ fun SettingsScreen(
     onMessageShown: () -> Unit
 ) {
     val context = LocalContext.current
+    val accountDeletionUrl = stringResource(R.string.account_deletion_url)
     val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -239,7 +241,7 @@ fun SettingsScreen(
                     ClickableRow("Delete account via web") {
                         runCatching {
                             context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(context.getString(R.string.account_deletion_url)))
+                                Intent(Intent.ACTION_VIEW, Uri.parse(accountDeletionUrl))
                             )
                         }
                     }
@@ -281,7 +283,7 @@ fun SettingsScreen(
                 Text(
                     "Pooks keeps your EPUB and PDF files strictly on your device—book files are never uploaded or synced. " +
                         "When you sign in, only your library metadata, shelf order, reading progress, bookmarks, and highlights are synced securely to Firebase Firestore. " +
-                        "You can delete your account anytime in Settings or via ${context.getString(R.string.account_deletion_url)}."
+                        "You can delete your account anytime in Settings or via ${accountDeletionUrl}."
                 )
             },
             confirmButton = {

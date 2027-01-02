@@ -5,15 +5,15 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
+  id("com.google.gms.google-services")
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.pooks.app"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.studiodesk.qvrtmk"
+    applicationId = "Com.pooks"
     minSdk = 31
     targetSdk = 37
     versionCode = 1

@@ -143,4 +143,35 @@ object BookUtils {
             .toString()
             .trim()
     }
+    fun formatAnnotationsMarkdown(
+        booksById: Map<String, Pair<String, String>>,
+        bookmarks: List<Triple<String, String, Float>>,
+        highlights: List<Triple<String, String, String?>>
+    ): String {
+        val bookIds = (bookmarks.map { it.first } + highlights.map { it.first }).distinct()
+        if (bookIds.isEmpty()) return ""
+        return buildString {
+            appendLine("# Pooks Reading Notes")
+            bookIds.forEach { bookId ->
+                val (title, author) = booksById[bookId] ?: ("Untitled" to "Unknown")
+                appendLine()
+                appendLine("## $title — $author")
+                val bookMarks = bookmarks.filter { it.first == bookId }
+                if (bookMarks.isNotEmpty()) {
+                    appendLine("### Bookmarks")
+                    bookMarks.sortedBy { it.third }.forEach { (_, label, pct) ->
+                        appendLine("- $label (${pct.toInt().coerceIn(0, 100)}%)")
+                    }
+                }
+                val bookHighlights = highlights.filter { it.first == bookId }
+                if (bookHighlights.isNotEmpty()) {
+                    appendLine("### Highlights & Notes")
+                    bookHighlights.forEach { (_, quote, note) ->
+                        appendLine("> $quote")
+                        if (!note.isNullOrBlank()) appendLine("  - Note: $note")
+                    }
+                }
+            }
+        }.trim()
+    }
 }

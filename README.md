@@ -17,8 +17,8 @@ A calm, tactile Android book reading app built with Kotlin, Jetpack Compose, Mat
 
 ### 1. Firebase & `google-services.json`
 1. Create or open your Firebase project in the Firebase Console.
-2. Register the Android app with package name `com.aistudio.studiodesk.qvrtmk` (or update `applicationId` in `app/build.gradle.kts` to match your own).
-3. Download `google-services.json` and place it at `app/google-services.json`.
+2. Register the Android app with the exact package name `Com.pooks` (case-sensitive), matching `applicationId` in `app/build.gradle.kts` and the client entry in `app/google-services.json`.
+3. Download the configuration for the `Com.pooks` Android app and place it at `app/google-services.json`.
 4. Ensure your debug and release signing certificate **SHA-1** and **SHA-256** fingerprints are registered under **Project Settings → Your Apps → Android**.
    - Debug keystore fingerprints:
      ```bash
