@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -82,7 +84,7 @@ fun BookSpineItem(
 
     val pctRead = book.progressPercent.toInt().coerceIn(0, 100)
     val coverShape = RoundedCornerShape(9.dp)
-    val coverModel: Any? = book.localCoverPath?.takeIf { it.isNotBlank() }?.let(::java.io.File)
+    val coverModel: Any? = book.localCoverPath?.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
         ?.takeIf { it.exists() } ?: book.coverUrl
 
     Box(
