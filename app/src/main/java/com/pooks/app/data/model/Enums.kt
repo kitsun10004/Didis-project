@@ -11,7 +11,8 @@ enum class BookSource(val displayName: String) {
     OPEN_LIBRARY("Open Library"),
     GUTENBERG("Project Gutenberg"),
     STANDARD_EBOOKS("Standard Ebooks"),
-    WIKISOURCE("Wikisource")
+    WIKISOURCE("Wikisource"),
+    INTERNET_ARCHIVE("Internet Archive")
 }
 
 enum class SortOrder(val displayName: String) {
