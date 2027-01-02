@@ -94,7 +94,7 @@ fun BookshelfScreen(
     val context = LocalContext.current
     val extended = PooksThemeTokens.extended
 
-    // Extract dominant spine color via Palette API for any cover URL that doesn't have one yet
+    // Extract dominant cover color via Palette API for any cover URL that doesn't have one yet
     LaunchedEffect(books) {
         books.filter { it.dominantColor == null && !it.coverUrl.isNullOrBlank() }.take(8).forEach { book ->
             runCatching {
@@ -225,7 +225,7 @@ fun BookshelfScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Long-press a spine to move it left or right",
+                            text = "Long-press a cover to move it left or right",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.weight(1f)
@@ -269,7 +269,7 @@ fun BookshelfScreen(
             } else {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val availableDp = (maxWidth - 32.dp).coerceAtLeast(240.dp)
-                    val booksPerShelf = ((availableDp.value / 58f).toInt()).coerceIn(4, 12)
+                    val booksPerShelf = ((availableDp.value / 124f).toInt()).coerceIn(4, 12)
                     val rows = remember(books, booksPerShelf) { books.chunked(booksPerShelf) }
 
                     LazyColumn(
