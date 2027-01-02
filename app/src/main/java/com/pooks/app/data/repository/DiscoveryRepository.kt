@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class DiscoveryRepository(
     private val openLibraryApi: OpenLibraryApi,
@@ -440,7 +441,9 @@ class DiscoveryRepository(
 
     private suspend fun fetchGutenbergDetail(pgIdStr: String, seed: DiscoveryBook?): BookDetail? {
         val pgId = pgIdStr.toIntOrNull() ?: return null
-        val remote = gutenbergRepository.getBook(pgId)
+        // Search cards already contain usable metadata; don't hold the detail screen
+        // hostage to a slow metadata endpoint. The official EPUB URL remains available.
+        val remote = withTimeoutOrNull(3_000L) { gutenbergRepository.getBook(pgId) }
         val dl = remote?.let(gutenbergRepository::downloadOptions).orEmpty().ifEmpty {
             listOf(
                 DownloadOption(
