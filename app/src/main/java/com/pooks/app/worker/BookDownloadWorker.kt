@@ -22,6 +22,9 @@ import java.io.File
 import java.io.BufferedOutputStream
 import java.io.FileOutputStream
 
+private class DownloadHttpException(val statusCode: Int) :
+    java.io.IOException("HTTP $statusCode")
+
 class BookDownloadWorker(
     appContext: Context,
     params: WorkerParameters
@@ -91,12 +94,7 @@ class BookDownloadWorker(
                         .build()
                     okHttp.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) {
-                            val httpError = java.io.IOException("HTTP ${response.code}")
-                            if (response.code == 408 || response.code == 425 || response.code == 429 || response.code in 500..599) {
-                                retryableFailure = httpError
-                            }
-                            lastDownloadError = httpError.message
-                            return@use
+                            throw DownloadHttpException(response.code)
                         }
                         val body = response.body
                             ?: throw java.io.IOException("The server returned an empty file.")
@@ -156,6 +154,11 @@ class BookDownloadWorker(
                             validationFailure = validation
                             lastDownloadError = validation.userMessage
                         }
+                    }
+                } catch (e: DownloadHttpException) {
+                    lastDownloadError = e.localizedMessage ?: "The download server returned an error."
+                    if (e.statusCode == 408 || e.statusCode == 425 || e.statusCode == 429 || e.statusCode in 500..599) {
+                        retryableFailure = e
                     }
                 } catch (e: java.io.IOException) {
                     retryableFailure = e
