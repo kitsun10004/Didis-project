@@ -15,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +67,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.pooks.app.PooksApp
+import com.pooks.app.data.model.ThemeMode
 import com.pooks.app.ui.theme.PooksTheme
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import kotlin.math.roundToInt
 
 /**
@@ -93,6 +97,11 @@ class OnlineBookActivity : ComponentActivity() {
             val prefs by app.container.settingsDataStore.preferences.collectAsState(
                 initial = com.pooks.app.data.model.AppPreferences()
             )
+            val useDarkWebTheme = when (prefs.themeMode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.NIGHT -> true
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
             PooksTheme(themeMode = prefs.themeMode, reduceAnimationsPref = prefs.reduceAnimations) {
                 var progress by remember { mutableIntStateOf(0) }
                 var pageTitle by remember { mutableStateOf(title) }
@@ -186,6 +195,12 @@ class OnlineBookActivity : ComponentActivity() {
                                     settings.allowFileAccess = false
                                     settings.allowContentAccess = false
                                     settings.setSupportMultipleWindows(false)
+                                    if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                                        WebSettingsCompat.setAlgorithmicDarkeningAllowed(
+                                            settings,
+                                            useDarkWebTheme
+                                        )
+                                    }
                                     webViewClient = object : WebViewClient() {
                                         override fun shouldOverrideUrlLoading(
                                             view: WebView,
