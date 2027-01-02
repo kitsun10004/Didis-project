@@ -15,9 +15,12 @@ import com.pooks.app.data.model.DownloadOption
 import com.pooks.app.data.model.DownloadStatus
 import com.pooks.app.util.BookUtils
 import com.pooks.app.worker.BookDownloadWorker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 class DownloadRepository(
     private val context: Context,
@@ -26,16 +29,27 @@ class DownloadRepository(
 ) {
     private val workManager = WorkManager.getInstance(context)
 
-    suspend fun enqueueDownload(bookDetail: BookDetail, option: DownloadOption): Result<UUID> {
+    suspend fun enqueueDownload(bookDetail: BookDetail, option: DownloadOption): Result<UUID> = withContext(Dispatchers.IO) {
+        val uri = runCatching { java.net.URI(option.downloadUrl) }.getOrNull()
+        if (uri?.scheme != "https" || uri.host.isNullOrBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("This download link is invalid or insecure."))
+        }
+
+        val uniqueName = "pooks_download_${bookDetail.id}"
+        val activeWork = runCatching { workManager.getWorkInfosForUniqueWork(uniqueName).get() }
+            .getOrDefault(emptyList())
+            .firstOrNull { !it.state.isFinished }
+        if (activeWork != null) return@withContext Result.success(activeWork.id)
+
         val booksDir = File(context.filesDir, "books").apply { mkdirs() }
         if (!BookUtils.hasEnoughFreeSpace(booksDir, 40L * 1024L * 1024L)) {
-            return Result.failure(IllegalStateException("Not enough free storage space to download this book."))
+            return@withContext Result.failure(IllegalStateException("Not enough free storage space to download this book."))
         }
 
         // Ensure book record exists in Room
         val existing = bookDao.getBookById(bookDetail.id)
         if (existing?.isDownloaded == true) {
-            return Result.failure(IllegalStateException("This book is already downloaded."))
+            return@withContext Result.failure(IllegalStateException("This book is already downloaded."))
         }
 
         val now = System.currentTimeMillis()
@@ -86,6 +100,11 @@ class DownloadRepository(
         val request = OneTimeWorkRequestBuilder<BookDownloadWorker>()
             .setConstraints(constraints)
             .setInputData(input)
+            .setBackoffCriteria(
+                androidx.work.BackoffPolicy.EXPONENTIAL,
+                30L,
+                TimeUnit.SECONDS
+            )
             .addTag("download_${bookDetail.id}")
             .build()
 
@@ -98,11 +117,11 @@ class DownloadRepository(
         )
 
         workManager.enqueueUniqueWork(
-            "pooks_download_${bookDetail.id}",
-            ExistingWorkPolicy.REPLACE,
+            uniqueName,
+            ExistingWorkPolicy.KEEP,
             request
         )
-        return Result.success(request.id)
+        return@withContext Result.success(request.id)
     }
 
     suspend fun cancelDownload(bookId: String) {

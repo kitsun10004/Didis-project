@@ -197,7 +197,7 @@ data class ReaderSettings(
 
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val wifiOnlyDownloads: Boolean = true,
+    val wifiOnlyDownloads: Boolean = false,
     val reduceAnimations: Boolean = false,
     val sortOrder: SortOrder = SortOrder.CUSTOM,
     val guestMode: Boolean = false,

@@ -19,7 +19,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
+import java.io.BufferedOutputStream
 import java.io.FileOutputStream
+
+private class DownloadHttpException(val statusCode: Int) :
+    java.io.IOException("HTTP $statusCode")
 
 class BookDownloadWorker(
     appContext: Context,
@@ -50,7 +54,7 @@ class BookDownloadWorker(
         val readiumEngine = app.container.readiumEngine
 
         val booksDir = File(applicationContext.filesDir, "books").apply { mkdirs() }
-        val tmpDir = File(applicationContext.cacheDir, "dl_tmp").apply { mkdirs() }
+        val tmpDir = File(booksDir, ".downloads").apply { mkdirs() }
         val tempFile = File(tmpDir, "${BookUtils.sanitizeFileName(bookId)}.part.${format.extension}")
         val finalFile = File(booksDir, "${BookUtils.sanitizeFileName(bookId)}.${format.extension}")
 
@@ -79,6 +83,7 @@ class BookDownloadWorker(
             var downloadedAndValidated = false
             var lastDownloadError: String? = null
             var validationFailure: PublicationOpenResult.Failure? = null
+            var retryableFailure: java.io.IOException? = null
 
             for (candidate in candidates) {
                 tempFile.delete()
@@ -89,7 +94,7 @@ class BookDownloadWorker(
                         .build()
                     okHttp.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) {
-                            throw java.io.IOException("HTTP ${response.code}")
+                            throw DownloadHttpException(response.code)
                         }
                         val body = response.body
                             ?: throw java.io.IOException("The server returned an empty file.")
@@ -104,8 +109,8 @@ class BookDownloadWorker(
                         var lastPersistedProgress = -2
                         var lastProgressUpdateAt = android.os.SystemClock.elapsedRealtime()
                         body.byteStream().use { input ->
-                            FileOutputStream(tempFile).use { output ->
-                                val buffer = ByteArray(64 * 1024)
+                            BufferedOutputStream(FileOutputStream(tempFile), 256 * 1024).use { output ->
+                                val buffer = ByteArray(256 * 1024)
                                 var read = input.read(buffer)
                                 while (read != -1) {
                                     if (isStopped) {
@@ -150,6 +155,14 @@ class BookDownloadWorker(
                             lastDownloadError = validation.userMessage
                         }
                     }
+                } catch (e: DownloadHttpException) {
+                    lastDownloadError = e.localizedMessage ?: "The download server returned an error."
+                    if (e.statusCode == 408 || e.statusCode == 425 || e.statusCode == 429 || e.statusCode in 500..599) {
+                        retryableFailure = e
+                    }
+                } catch (e: java.io.IOException) {
+                    retryableFailure = e
+                    lastDownloadError = e.localizedMessage ?: "Network or storage error."
                 } catch (e: Exception) {
                     lastDownloadError = e.localizedMessage ?: "Download failed."
                 }
@@ -159,7 +172,11 @@ class BookDownloadWorker(
                 tempFile.delete()
                 val message = validationFailure?.userMessage
                     ?: lastDownloadError
-                    ?: "The book could not be downloaded from Project Gutenberg. Please retry."
+                    ?: "The book could not be downloaded. Please retry."
+                if (retryableFailure != null && runAttemptCount < 4) {
+                    bookDao.updateDownloadState(bookId, DownloadStatus.QUEUED.name, 0, "Connection interrupted. Retrying automatically…", id.toString())
+                    return@withContext Result.retry()
+                }
                 bookDao.updateDownloadState(bookId, DownloadStatus.FAILED.name, 0, message, id.toString())
                 return@withContext Result.failure()
             }
@@ -184,9 +201,14 @@ class BookDownloadWorker(
             Result.success()
         } catch (e: Exception) {
             tempFile.delete()
-            val msg = e.localizedMessage ?: "Download interrupted. Please retry."
-            bookDao.updateDownloadState(bookId, DownloadStatus.FAILED.name, 0, msg, id.toString())
-            Result.retry()
+            val msg = e.localizedMessage ?: "Download interrupted."
+            if (runAttemptCount < 4) {
+                bookDao.updateDownloadState(bookId, DownloadStatus.QUEUED.name, 0, "Download interrupted. Retrying automatically…", id.toString())
+                Result.retry()
+            } else {
+                bookDao.updateDownloadState(bookId, DownloadStatus.FAILED.name, 0, msg, id.toString())
+                Result.failure()
+            }
         }
     }
 

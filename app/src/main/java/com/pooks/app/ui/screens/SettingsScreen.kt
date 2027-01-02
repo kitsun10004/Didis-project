@@ -194,6 +194,11 @@ fun SettingsScreen(
                         checked = preferences.wifiOnlyDownloads,
                         onCheckedChange = onWifiOnlyChange
                     )
+                    Text(
+                        text = "Off allows downloads over Wi-Fi or mobile data. Turn it on to wait for Wi-Fi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),

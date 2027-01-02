@@ -51,7 +51,7 @@ class SettingsDataStore(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { v -> ThemeMode.entries.firstOrNull { it.name == v } }
                 ?: ThemeMode.SYSTEM,
-            wifiOnlyDownloads = prefs[Keys.WIFI_ONLY] ?: true,
+            wifiOnlyDownloads = prefs[Keys.WIFI_ONLY] ?: false,
             reduceAnimations = prefs[Keys.REDUCE_ANIMATIONS] ?: false,
             sortOrder = prefs[Keys.SORT_ORDER]
                 ?.let { v -> SortOrder.entries.firstOrNull { it.name == v } }
