@@ -8,6 +8,10 @@ plugins {
   id("com.google.gms.google-services")
 }
 
+ksp {
+  arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 android {
   namespace = "com.pooks.app"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
