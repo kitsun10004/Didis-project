@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
 import com.pooks.app.data.model.BookFormat
 import com.pooks.app.util.BookUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -112,6 +113,8 @@ class ReadiumEngine(private val context: Context) {
                 return classifyOpenError(restrictionMsg, forceRestricted = true)
             }
             PublicationOpenResult.Success(publication)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: ErrorException) {
             classifyOpenError(e.error.message)
         } catch (e: Exception) {
@@ -181,6 +184,8 @@ class ReadiumEngine(private val context: Context) {
                         dominantColor = dominantColor
                     )
                 )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 Result.failure(e)
             } finally {
