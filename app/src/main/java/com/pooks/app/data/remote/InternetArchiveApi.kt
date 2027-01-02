@@ -102,7 +102,9 @@ object InternetArchivePdfResolver {
 
 private fun Any?.toLongOrNull(): Long? = when (this) {
     is Number -> toLong().takeIf { it >= 0L }
-    is String -> trim().toLongOrNull()?.takeIf { it >= 0L }
+    is String -> runCatching { java.lang.Long.parseLong(trim()) }
+        .getOrNull()
+        ?.takeIf { it >= 0L }
     else -> null
 }
 
