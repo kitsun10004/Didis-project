@@ -2,7 +2,7 @@ package com.pooks.app.data.repository
 
 import android.content.Context
 import androidx.annotation.Keep
-import com.example.R
+import com.pooks.app.R
 import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
