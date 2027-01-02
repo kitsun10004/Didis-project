@@ -357,6 +357,25 @@ class DiscoveryRepository(
 
     suspend fun loadBookDetail(bookId: String, seed: DiscoveryBook? = null): Result<BookDetail> =
         withContext(Dispatchers.IO) {
+            // Gutenberg search cards already contain enough metadata to render the
+            // information page. Resolve them before touching Room so a slow local
+            // query cannot turn a valid search result into a blank/error screen.
+            if (bookId.startsWith("pg_")) {
+                val fastDetail = fetchGutenbergDetail(bookId.removePrefix("pg_"), seed)
+                    ?: return@withContext Result.failure(IllegalStateException("Invalid Gutenberg book ID"))
+                withTimeoutOrNull(750L) {
+                    cancellableRunCatching {
+                        cacheDao.saveCachedBookInfo(
+                            CachedBookInfoEntity(
+                                fastDetail.id,
+                                detailAdapter.toJson(CachedBookDetailDto.fromDomain(fastDetail))
+                            )
+                        )
+                    }
+                }
+                return@withContext Result.success(fastDetail)
+            }
+
             val local = libraryRepository.getBookById(bookId)
             val cachedJson = cacheDao.getCachedBookInfo(bookId)?.payloadJson
             val cachedDto = cachedJson?.let { cancellableRunCatching { detailAdapter.fromJson(it) }.getOrNull() }
