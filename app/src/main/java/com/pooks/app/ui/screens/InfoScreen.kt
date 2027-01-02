@@ -223,6 +223,29 @@ fun InfoScreen(
                             }
                         }
                     }
+                    val gutenbergId = detail.id.removePrefix("pg_").toIntOrNull()
+                        .takeIf { detail.source == BookSource.GUTENBERG }
+                    if (gutenbergId != null) {
+                        TextButton(
+                            onClick = {
+                                val onlineUrl = "https://www.gutenberg.org/ebooks/$gutenbergId"
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(onlineUrl)))
+                                }.onFailure {
+                                    snackbarHostState.showSnackbar("No browser is available to open this book.")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(40.dp)
+                        ) {
+                            Text("Read online")
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.AutoMirrored.Outlined.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
