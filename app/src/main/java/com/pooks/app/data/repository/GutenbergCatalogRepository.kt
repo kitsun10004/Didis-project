@@ -109,6 +109,11 @@ class GutenbergCatalogRepository(
         }
     }
 
+    suspend fun ensureCatalogFresh(forceRefresh: Boolean = false): Result<Int> =
+        withContext(Dispatchers.IO) {
+            runCatching { gutendexApi.getBooks(page = 1).count }
+        }
+
     suspend fun getCatalogCount(): Int = withContext(Dispatchers.IO) {
         gutendexApi.getBooks(page = 1).count
     }
