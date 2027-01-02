@@ -44,10 +44,13 @@ class DiscoveryRepository(
                 .toSet()
 
             if (freeOnly) {
-                val query = genre?.displayName ?: "classic literature"
-                val pg = gutenbergRepository.search(query, limit = pageSize * (page + 1))
-                    .drop(page * pageSize)
-                    .take(pageSize)
+                val pg = gutenbergRepository.search(
+                    query = null,
+                    topic = genre?.displayName ?: "classics",
+                    page = page,
+                    pageSize = pageSize,
+                    sort = "popular"
+                )
                 if (pg.isNotEmpty()) {
                     return@withContext Result.success(
                         pg.map { entry ->
@@ -144,10 +147,11 @@ class DiscoveryRepository(
         val shelfKeys = shelfBooks.flatMap { listOfNotNull(it.id, it.openLibraryKey, it.isbn) }.toSet()
 
         if (freeOnly) {
-            val gutenbergMatches = gutenbergRepository.search(cleanQuery, limit = pageSize * (page + 1))
-                .drop(page * pageSize)
-                .take(pageSize)
-                .map { entry ->
+            val gutenbergMatches = gutenbergRepository.search(
+                query = cleanQuery,
+                page = page,
+                pageSize = pageSize
+            ).map { entry ->
                     DiscoveryBook(
                         id = "pg_${entry.gutenbergId}",
                         title = entry.title,
@@ -203,11 +207,12 @@ class DiscoveryRepository(
             return@withContext Result.success(olList)
         }
 
-        // Fallback to local Gutenberg FTS catalog if offline or Open Library had no matches
-        val pgFallback = gutenbergRepository.search(cleanQuery, limit = pageSize * (page + 1))
-            .drop(page * pageSize)
-            .take(pageSize)
-            .map { entry ->
+        // Fallback to the live Gutendex catalogue if Open Library has no matches.
+        val pgFallback = gutenbergRepository.search(
+            query = cleanQuery,
+            page = page,
+            pageSize = pageSize
+        ).map { entry ->
                 DiscoveryBook(
                     id = "pg_${entry.gutenbergId}",
                     title = entry.title,
@@ -404,25 +409,34 @@ class DiscoveryRepository(
 
     private suspend fun fetchGutenbergDetail(pgIdStr: String, seed: DiscoveryBook?): BookDetail? {
         val pgId = pgIdStr.toIntOrNull() ?: return null
-        val dl = DownloadOption(
-            id = "pg_$pgId",
-            source = BookSource.GUTENBERG,
-            format = BookFormat.EPUB,
-            downloadUrl = GutenbergCatalogRepository.officialEpubUrl(pgId),
-            title = seed?.title ?: "Project Gutenberg #$pgId",
-            author = seed?.author ?: "Unknown",
-            language = seed?.language ?: "en"
-        )
+        val remote = gutenbergRepository.getBook(pgId)
+        val dl = remote?.let(gutenbergRepository::downloadOptions).orEmpty().ifEmpty {
+            listOf(
+                DownloadOption(
+                    id = "pg_${pgId}_epub",
+                    source = BookSource.GUTENBERG,
+                    format = BookFormat.EPUB,
+                    downloadUrl = GutenbergCatalogRepository.officialEpubUrl(pgId),
+                    title = seed?.title ?: "Project Gutenberg #$pgId",
+                    author = seed?.author ?: "Unknown",
+                    language = seed?.language ?: "en"
+                )
+            )
+        }
+        val author = remote?.authors?.joinToString(", ") { it.name }
+            ?.takeIf { it.isNotBlank() } ?: seed?.author ?: "Unknown"
         return BookDetail(
             id = "pg_$pgId",
-            title = seed?.title ?: "Project Gutenberg #$pgId",
-            author = seed?.author ?: "Unknown",
+            title = remote?.title?.takeIf { it.isNotBlank() } ?: seed?.title ?: "Project Gutenberg #$pgId",
+            author = author,
+            description = remote?.let(gutenbergRepository::description) ?: seed?.description,
             publishedYear = seed?.publishedYear,
-            language = seed?.language ?: "en",
-            categories = seed?.categories.orEmpty(),
-            coverUrl = "https://www.gutenberg.org/cache/epub/$pgId/pg$pgId.cover.medium.jpg",
+            language = remote?.languages?.firstOrNull() ?: seed?.language ?: "en",
+            categories = remote?.subjects?.take(5) ?: seed?.categories.orEmpty(),
+            coverUrl = remote?.let(gutenbergRepository::coverUrl) ?: seed?.coverUrl
+                ?: "https://www.gutenberg.org/cache/epub/$pgId/pg$pgId.cover.medium.jpg",
             source = BookSource.GUTENBERG,
-            downloadOptions = listOf(dl)
+            downloadOptions = dl
         )
     }
 }
