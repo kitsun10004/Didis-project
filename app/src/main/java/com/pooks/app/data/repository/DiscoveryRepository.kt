@@ -43,14 +43,18 @@ class DiscoveryRepository(
                 .flatMap { listOfNotNull(it.id, it.openLibraryKey, it.isbn) }
                 .toSet()
 
-            if (freeOnly) {
-                val pg = gutenbergRepository.search(
+            // Gutendex is the primary catalogue; Open Library is the fallback.
+            val pgResult = runCatching {
+                gutenbergRepository.search(
                     query = null,
                     topic = genre?.apiQuery?.substringAfter("subject:") ?: "classics",
                     page = page,
                     pageSize = pageSize,
                     sort = "popular"
                 )
+            }
+            val pg = pgResult.getOrNull().orEmpty()
+            if (pg.isNotEmpty() || freeOnly) {
                 return@withContext Result.success(
                     pg.map { entry ->
                         DiscoveryBook(
@@ -166,7 +170,36 @@ class DiscoveryRepository(
             return@withContext Result.success(gutenbergMatches)
         }
 
-        // Primary: Open Library Search API (free, no API key required)
+        // Search Gutendex first so Project Gutenberg is the primary catalogue.
+        // Remove Open Library's inauthor: operator before sending the query to Gutendex.
+        val gutendexQuery = cleanQuery
+            .replace(Regex("(?i)inauthor:"), "")
+            .replace("\"", "")
+            .trim()
+        val pgResult = runCatching {
+            gutenbergRepository.search(
+                query = gutendexQuery,
+                page = page,
+                pageSize = pageSize
+            )
+        }
+        val pgMatches = pgResult.getOrNull().orEmpty().map { entry ->
+            DiscoveryBook(
+                id = "pg_${entry.gutenbergId}",
+                title = entry.title,
+                author = entry.authors,
+                publishedYear = entry.issuedDate?.take(4),
+                language = entry.language,
+                categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+                coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
+                source = BookSource.GUTENBERG,
+                hasFreeDownload = true,
+                onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
+            )
+        }
+        if (pgMatches.isNotEmpty()) return@withContext Result.success(pgMatches)
+
+        // Open Library is the secondary catalogue for titles outside Gutenberg.
         val olResult = runCatching {
             val resp = openLibraryApi.search(
                 query = cleanQuery,
@@ -199,34 +232,9 @@ class DiscoveryRepository(
             }
         }
         val olList = olResult.getOrNull().orEmpty()
-        if (olList.isNotEmpty()) {
-            return@withContext Result.success(olList)
-        }
+        if (olList.isNotEmpty()) return@withContext Result.success(olList)
 
-        // Fallback to the live Gutendex catalogue if Open Library has no matches.
-        val pgFallback = gutenbergRepository.search(
-            query = cleanQuery,
-            page = page,
-            pageSize = pageSize
-        ).map { entry ->
-                DiscoveryBook(
-                    id = "pg_${entry.gutenbergId}",
-                    title = entry.title,
-                    author = entry.authors,
-                    publishedYear = entry.issuedDate?.take(4),
-                    language = entry.language,
-                    categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
-                    coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
-                    source = BookSource.GUTENBERG,
-                    hasFreeDownload = true,
-                    onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
-                )
-            }
-        if (pgFallback.isNotEmpty()) {
-            return@withContext Result.success(pgFallback)
-        }
-
-        val err = olResult.exceptionOrNull()
+        val err = pgResult.exceptionOrNull() ?: olResult.exceptionOrNull()
         if (err != null) Result.failure(err) else Result.success(emptyList())
     }
 
