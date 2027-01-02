@@ -15,6 +15,7 @@ import com.pooks.app.data.model.BookSource
 import com.pooks.app.data.model.DownloadStatus
 import com.pooks.app.reader.PublicationOpenResult
 import com.pooks.app.util.BookUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -50,7 +51,7 @@ class BookDownloadWorker(
 
         val app = applicationContext as PooksApp
         val bookDao = app.container.database.bookDao()
-        val okHttp = app.container.okHttpClient
+        val okHttp = app.container.downloadOkHttpClient
         val readiumEngine = app.container.readiumEngine
 
         val booksDir = File(applicationContext.filesDir, "books").apply { mkdirs() }
@@ -79,7 +80,7 @@ class BookDownloadWorker(
         bookDao.updateDownloadState(bookId, DownloadStatus.DOWNLOADING.name, 0, null, id.toString())
 
         try {
-            val candidates = downloadCandidates(url, bookId, format, sourceName)
+            val candidates = downloadCandidates(url, sourceName)
             var downloadedAndValidated = false
             var lastDownloadError: String? = null
             var validationFailure: PublicationOpenResult.Failure? = null
@@ -155,6 +156,9 @@ class BookDownloadWorker(
                             lastDownloadError = validation.userMessage
                         }
                     }
+                } catch (cancelled: CancellationException) {
+                    tempFile.delete()
+                    throw cancelled
                 } catch (e: DownloadHttpException) {
                     lastDownloadError = e.localizedMessage ?: "The download server returned an error."
                     if (e.statusCode == 408 || e.statusCode == 425 || e.statusCode == 429 || e.statusCode in 500..599) {
@@ -199,6 +203,9 @@ class BookDownloadWorker(
                 source = sourceName
             )
             Result.success()
+        } catch (cancelled: CancellationException) {
+            tempFile.delete()
+            throw cancelled
         } catch (e: Exception) {
             tempFile.delete()
             val msg = e.localizedMessage ?: "Download interrupted."
@@ -214,25 +221,16 @@ class BookDownloadWorker(
 
     private fun downloadCandidates(
         originalUrl: String,
-        bookId: String,
-        format: BookFormat,
         sourceName: String
     ): List<String> {
-        if (sourceName != BookSource.GUTENBERG.name || format != BookFormat.EPUB) {
-            return listOf(originalUrl)
-        }
-        val gutenbergId = bookId.removePrefix("pg_").toIntOrNull() ?: return listOf(originalUrl)
-        val base = "https://www.gutenberg.org/ebooks/$gutenbergId"
-        return listOf(
-            originalUrl,
-            "$base.epub3.images",
-            "$base.epub3.noimages",
-            "$base.epub.images",
-            "$base.epub.noimages"
-        ).distinct().filter { candidate ->
-            val uri = runCatching { java.net.URI(candidate) }.getOrNull()
-            uri?.scheme == "https" && uri.host in setOf("www.gutenberg.org", "gutenberg.org")
-        }
+        // Use only the format URL supplied by Gutendex. Do not manufacture
+        // PDF/EPUB endpoints: Gutenberg does not publish every format for every title.
+        if (sourceName != BookSource.GUTENBERG.name) return listOf(originalUrl)
+        val uri = runCatching { java.net.URI(originalUrl) }.getOrNull() ?: return emptyList()
+        return if (
+            uri.scheme == "https" &&
+            uri.host in setOf("www.gutenberg.org", "gutenberg.org")
+        ) listOf(originalUrl) else emptyList()
     }
 
     private fun buildNotification(title: String, progress: Int, indeterminate: Boolean) =

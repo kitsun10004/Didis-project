@@ -22,6 +22,7 @@ class AppContainer(context: Context) {
 
     val moshi = NetworkModule.createMoshi()
     val okHttpClient = NetworkModule.createOkHttpClient(appContext)
+    val downloadOkHttpClient = NetworkModule.createDownloadOkHttpClient(okHttpClient)
 
     val gutendexApi = NetworkModule.createGutendexApi(okHttpClient, moshi)
     val openLibraryApi = NetworkModule.createOpenLibraryApi(okHttpClient, moshi)

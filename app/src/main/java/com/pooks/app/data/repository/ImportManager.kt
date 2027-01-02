@@ -10,6 +10,7 @@ import com.pooks.app.data.model.DownloadStatus
 import com.pooks.app.reader.ExtractedBookMetadata
 import com.pooks.app.reader.ReadiumEngine
 import com.pooks.app.util.BookUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -43,7 +44,9 @@ class ImportManager(
         val ext = when {
             displayName?.endsWith(".pdf", ignoreCase = true) == true || mime.contains("pdf") -> "pdf"
             displayName?.endsWith(".epub", ignoreCase = true) == true || mime.contains("epub") -> "epub"
-            else -> "epub"
+            else -> return@withContext Result.failure(
+                IllegalArgumentException("Unsupported file type. Please select an EPUB or PDF.")
+            )
         }
 
         val tempFile = File(tempDir, "import_${System.currentTimeMillis()}.$ext")
@@ -63,6 +66,9 @@ class ImportManager(
                     output.fd.sync()
                 }
             }
+        } catch (cancelled: CancellationException) {
+            tempFile.delete()
+            throw cancelled
         } catch (e: Exception) {
             tempFile.delete()
             return@withContext Result.failure(
@@ -70,7 +76,15 @@ class ImportManager(
             )
         }
 
-        val metaResult = readiumEngine.extractMetadata(tempFile, coversDir)
+        val metaResult = try {
+            readiumEngine.extractMetadata(tempFile, coversDir)
+        } catch (cancelled: CancellationException) {
+            tempFile.delete()
+            throw cancelled
+        } catch (error: Exception) {
+            tempFile.delete()
+            return@withContext Result.failure(error)
+        }
         if (metaResult.isFailure) {
             tempFile.delete()
             return@withContext Result.failure(
@@ -130,6 +144,8 @@ class ImportManager(
             )
             libraryRepository.upsertBook(book)
             Result.success(book)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Result.failure(e)
         }
