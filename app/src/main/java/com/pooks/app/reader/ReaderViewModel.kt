@@ -80,18 +80,18 @@ class ReaderViewModel(
     fun openBook() {
         viewModelScope.launch {
             _loadState.value = ReaderLoadState.Loading
-            val book = libraryRepository.getBookById(bookId)
-                ?: run {
-                    _loadState.value = ReaderLoadState.Error("This book could not be found in your library.")
+            try {
+                val book = libraryRepository.getBookById(bookId)
+                    ?: run {
+                        _loadState.value = ReaderLoadState.Error("This book could not be found in your library.")
+                        return@launch
+                    }
+                val filePath = book.localFilePath
+                if (filePath.isNullOrBlank()) {
+                    _loadState.value = ReaderLoadState.Error("This book isn't downloaded yet.")
                     return@launch
                 }
-            val filePath = book.localFilePath
-            if (filePath.isNullOrBlank()) {
-                _loadState.value = ReaderLoadState.Error("This book isn't downloaded yet.")
-                return@launch
-            }
-            val file = File(filePath)
-            try {
+                val file = File(filePath)
                 when (val res = withTimeout(60_000L) {
                     readiumEngine.openPublication(book.id, file)
                 }) {
