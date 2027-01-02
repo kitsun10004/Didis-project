@@ -30,16 +30,16 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d137f8c8a74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Prepare debug keystore
         run: |
@@ -65,7 +65,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Boot emulator, install APK and smoke-test launch
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
           target: google_apis
@@ -75,6 +75,14 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -camera-front none -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -wipe-data
           script: |
             set -euo pipefail
+            mkdir -p emulator-results
+            collect_diagnostics() {
+              adb logcat -d -t 8000 > emulator-results/logcat.txt 2>&1 || true
+              adb shell dumpsys activity activities > emulator-results/activities.txt 2>&1 || true
+              adb exec-out screencap -p > emulator-results/pooks-screen.png 2>/dev/null || true
+            }
+            trap collect_diagnostics EXIT
+
             APK="app/build/outputs/apk/debug/app-debug.apk"
             test -s "$APK"
 
@@ -109,14 +117,10 @@ jobs:
               exit 1
             fi
 
-            mkdir -p emulator-results
-            adb exec-out screencap -p > emulator-results/pooks-home.png
-            adb logcat -d -t 8000 > emulator-results/logcat.txt
-            adb shell dumpsys activity activities > emulator-results/activities.txt
 
       - name: Upload emulator diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pooks-emulator-diagnostics
           path: emulator-results/
