@@ -9,6 +9,8 @@ import com.pooks.app.data.model.CachedBookInfoEntity
 import com.pooks.app.data.model.DiscoveryBook
 import com.pooks.app.data.model.DownloadOption
 import com.pooks.app.data.remote.OpenLibraryApi
+import com.pooks.app.data.remote.InternetArchiveApi
+import com.pooks.app.data.remote.InternetArchivePdfResolver
 import com.pooks.app.data.remote.StandardEbooksClient
 import com.pooks.app.data.remote.WikisourceApi
 import com.pooks.app.data.remote.WikisourceExport
@@ -25,6 +27,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class DiscoveryRepository(
     private val openLibraryApi: OpenLibraryApi,
     private val wikisourceApi: WikisourceApi,
+    private val internetArchiveApi: InternetArchiveApi,
     private val standardEbooksClient: StandardEbooksClient,
     private val gutenbergRepository: GutenbergCatalogRepository,
     private val cacheDao: CacheDao,
@@ -577,6 +580,18 @@ class DiscoveryRepository(
         val dl = remote?.let(gutenbergRepository::downloadOptions).orEmpty()
         val author = remote?.authors?.joinToString(", ") { it.name }
             ?.takeIf { it.isNotBlank() } ?: seed?.author ?: "Unknown"
+        // Gutenberg does not publish a PDF for every title. Search Internet Archive
+        // only for an exact title/author match, and only offer files carrying an
+        // explicit public-domain or Creative Commons licence.
+        val archivePdfs = withTimeoutOrNull(5_000L) {
+            cancellableRunCatching {
+                findOpenInternetArchivePdfs(
+                    title = remote?.title?.takeIf { it.isNotBlank() } ?: seed?.title.orEmpty(),
+                    author = author,
+                    language = remote?.languages?.firstOrNull() ?: seed?.language
+                )
+            }.getOrDefault(emptyList())
+        }.orEmpty()
         return BookDetail(
             id = "pg_$pgId",
             title = remote?.title?.takeIf { it.isNotBlank() } ?: seed?.title ?: "Project Gutenberg #$pgId",
@@ -588,8 +603,42 @@ class DiscoveryRepository(
             coverUrl = remote?.let(gutenbergRepository::coverUrl) ?: seed?.coverUrl
                 ?: "https://www.gutenberg.org/cache/epub/$pgId/pg$pgId.cover.medium.jpg",
             source = BookSource.GUTENBERG,
-            downloadOptions = dl
+            downloadOptions = (dl + archivePdfs).distinctBy { "${it.source}_${it.format}_${it.downloadUrl}" }
         )
+    }
+
+    private suspend fun findOpenInternetArchivePdfs(
+        title: String,
+        author: String,
+        language: String?
+    ): List<DownloadOption> {
+        if (title.isBlank() || author.isBlank() || author.equals("Unknown", ignoreCase = true)) return emptyList()
+        fun escape(value: String) = value.replace("\\", " ").replace("\"", " ").trim()
+        val query = "title:\"${escape(title)}\" AND creator:\"${escape(author.substringBefore(',').trim())}\" AND mediatype:texts AND format:pdf AND (licenseurl:*publicdomain* OR licenseurl:*creativecommons.org*)"
+        val candidates = internetArchiveApi.search(query = query, rows = 5).response?.docs.orEmpty()
+        return candidates.mapNotNull { item ->
+            if (item.identifier.isBlank() || !InternetArchivePdfResolver.isOpenLicense(item.licenseUrls)) return@mapNotNull null
+            val creators = when (val raw = item.creator) {
+                is String -> raw
+                is List<*> -> raw.filterIsInstance<String>().joinToString(", ")
+                else -> ""
+            }.ifBlank { author }
+            if (!BookUtils.matchesReliably(title, author, language, item.title, creators, language)) return@mapNotNull null
+            val metadata = cancellableRunCatching {
+                internetArchiveApi.getMetadata(item.identifier)
+            }.getOrNull() ?: return@mapNotNull null
+            val filename = InternetArchivePdfResolver.selectPdf(metadata.files) ?: return@mapNotNull null
+            val url = InternetArchivePdfResolver.buildDownloadUrl(item.identifier, filename) ?: return@mapNotNull null
+            DownloadOption(
+                id = "ia_${item.identifier}_pdf",
+                source = BookSource.INTERNET_ARCHIVE,
+                format = BookFormat.PDF,
+                downloadUrl = url,
+                title = item.title,
+                author = creators,
+                language = language
+            )
+        }
     }
 }
 

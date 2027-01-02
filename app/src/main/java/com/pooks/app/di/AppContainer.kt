@@ -27,6 +27,7 @@ class AppContainer(context: Context) {
     val gutendexApi = NetworkModule.createGutendexApi(okHttpClient, moshi)
     val openLibraryApi = NetworkModule.createOpenLibraryApi(okHttpClient, moshi)
     val wikisourceApi = NetworkModule.createWikisourceApi(okHttpClient, moshi)
+    val internetArchiveApi = NetworkModule.createInternetArchiveApi(okHttpClient, moshi)
     val standardEbooksClient = StandardEbooksClient(okHttpClient)
 
     val readiumEngine = ReadiumEngine(appContext)
@@ -43,6 +44,7 @@ class AppContainer(context: Context) {
     val discoveryRepository = DiscoveryRepository(
         openLibraryApi = openLibraryApi,
         wikisourceApi = wikisourceApi,
+        internetArchiveApi = internetArchiveApi,
         standardEbooksClient = standardEbooksClient,
         gutenbergRepository = gutenbergCatalogRepository,
         cacheDao = database.cacheDao(),
