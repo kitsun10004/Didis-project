@@ -12,6 +12,7 @@ import com.pooks.app.reader.ReadiumEngine
 import com.pooks.app.util.BookUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
@@ -117,6 +118,7 @@ class ImportManager(
         val destFile = File(booksDir, "$bookId.$ext")
         val stagingFile = File(booksDir, "$bookId.$ext.part")
         var promoted = false
+        var databaseCommitted = false
         try {
             if (!pending.tempFile.isFile || pending.tempFile.length() <= 0L) {
                 return@withContext Result.failure(
@@ -160,18 +162,19 @@ class ImportManager(
                 updatedAt = now,
                 onShelf = true
             )
-            libraryRepository.upsertBook(book)
+            withContext(NonCancellable) { libraryRepository.upsertBook(book) }
+            databaseCommitted = true
 
             // The database now owns the promoted file. Only now discard the staging copy.
             pending.tempFile.delete()
             Result.success(book)
         } catch (cancelled: CancellationException) {
             stagingFile.delete()
-            if (promoted) destFile.delete()
+            if (promoted && !databaseCommitted) destFile.delete()
             throw cancelled
         } catch (e: Exception) {
             stagingFile.delete()
-            if (promoted) destFile.delete()
+            if (promoted && !databaseCommitted) destFile.delete()
             Result.failure(e)
         }
     }
