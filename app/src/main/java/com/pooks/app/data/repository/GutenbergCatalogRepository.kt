@@ -9,6 +9,7 @@ import com.pooks.app.data.remote.GutendexBook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -51,25 +52,30 @@ class GutenbergCatalogRepository(
         val searchTerm = query?.trim()?.takeIf { it.isNotEmpty() }
         val topicTerm = topic?.trim()?.takeIf { it.isNotEmpty() }
 
-        val firstPage = gutendexApi.getBooks(
-            search = searchTerm,
-            topic = topicTerm,
-            languages = languages,
-            sort = sort,
-            page = apiPage
-        )
-        val matches = firstPage.results.drop(offsetWithinPage).toMutableList()
-        if (matches.size < requestedSize && firstPage.next != null) {
-            val nextPage = gutendexApi.getBooks(
+        // Bound the complete Gutendex request, including optional pagination.
+        // This leaves time for the secondary catalogue to respond instead of letting
+        // one stalled primary request consume the screen's entire loading budget.
+        val entries = withTimeout(7_000L) {
+            val firstPage = gutendexApi.getBooks(
                 search = searchTerm,
                 topic = topicTerm,
                 languages = languages,
                 sort = sort,
-                page = apiPage + 1
+                page = apiPage
             )
-            matches.addAll(nextPage.results)
+            val matches = firstPage.results.drop(offsetWithinPage).toMutableList()
+            if (matches.size < requestedSize && firstPage.next != null) {
+                val nextPage = gutendexApi.getBooks(
+                    search = searchTerm,
+                    topic = topicTerm,
+                    languages = languages,
+                    sort = sort,
+                    page = apiPage + 1
+                )
+                matches.addAll(nextPage.results)
+            }
+            matches.take(requestedSize).map(::toEntry)
         }
-        val entries = matches.take(requestedSize).map(::toEntry)
         searchCache[cacheKey] = CachedSearch(now, entries)
         // Keep the in-memory cache bounded on low-memory devices.
         if (searchCache.size > 80) {
