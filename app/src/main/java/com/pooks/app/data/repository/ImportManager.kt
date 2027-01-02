@@ -74,7 +74,15 @@ class ImportManager(
             )
         }
 
-        val metaResult = readiumEngine.extractMetadata(tempFile, coversDir)
+        val metaResult = try {
+            readiumEngine.extractMetadata(tempFile, coversDir)
+        } catch (cancelled: CancellationException) {
+            tempFile.delete()
+            throw cancelled
+        } catch (error: Exception) {
+            tempFile.delete()
+            return@withContext Result.failure(error)
+        }
         if (metaResult.isFailure) {
             tempFile.delete()
             return@withContext Result.failure(
