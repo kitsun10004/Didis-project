@@ -6,6 +6,10 @@ import com.pooks.app.data.remote.GutendexBook
 import com.pooks.app.data.remote.GutendexResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class GutenbergDownloadOptionsTest {
