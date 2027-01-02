@@ -24,11 +24,6 @@ class GutenbergCatalogRepository(
         private const val MAX_PAGE_SIZE = 32
         private const val SEARCH_CACHE_TTL_MS = 5 * 60 * 1000L
 
-        fun officialEpubUrl(gutenbergId: Int): String =
-            "https://www.gutenberg.org/ebooks/$gutenbergId.epub3.images"
-
-        fun officialPdfUrl(gutenbergId: Int): String =
-            "https://www.gutenberg.org/ebooks/$gutenbergId.pdf.images"
     }
 
     private data class CachedSearch(val createdAt: Long, val entries: List<GutenbergEntryEntity>)
@@ -112,7 +107,7 @@ class GutenbergCatalogRepository(
 
         val epubUrl = validGutenbergUrl(
             book.formats.entries.firstOrNull { it.key.startsWith("application/epub+zip") }?.value
-        ) ?: officialEpubUrl(book.id)
+        )
         val pdfUrl = validGutenbergUrl(
             book.formats.entries.firstOrNull { it.key.startsWith("application/pdf") }?.value
         )
@@ -120,17 +115,19 @@ class GutenbergCatalogRepository(
         val language = book.languages.firstOrNull()
 
         return buildList {
-            add(
-                DownloadOption(
-                    id = "pg_${book.id}_epub",
-                    source = BookSource.GUTENBERG,
-                    format = BookFormat.EPUB,
-                    downloadUrl = epubUrl,
-                    title = book.title,
-                    author = author,
-                    language = language
+            if (epubUrl != null) {
+                add(
+                    DownloadOption(
+                        id = "pg_${book.id}_epub",
+                        source = BookSource.GUTENBERG,
+                        format = BookFormat.EPUB,
+                        downloadUrl = epubUrl,
+                        title = book.title,
+                        author = author,
+                        language = language
+                    )
                 )
-            )
+            }
             if (pdfUrl != null) {
                 add(
                     DownloadOption(
