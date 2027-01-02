@@ -67,6 +67,14 @@ object NetworkModule {
             .build()
             .create(OpenLibraryApi::class.java)
 
+    fun createInternetArchiveApi(client: OkHttpClient, moshi: Moshi): InternetArchiveApi =
+        Retrofit.Builder()
+            .baseUrl("https://archive.org/")
+            .client(client)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(InternetArchiveApi::class.java)
+
     fun createWikisourceApi(client: OkHttpClient, moshi: Moshi): WikisourceApi =
         Retrofit.Builder()
             .baseUrl("https://en.wikisource.org/w/")
