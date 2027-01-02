@@ -10,26 +10,16 @@ import coil.memory.MemoryCache
 import com.pooks.app.R
 import com.pooks.app.di.AppContainer
 import com.pooks.app.worker.BookDownloadWorker
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 class PooksApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
-
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
         createDownloadNotificationChannel()
 
-        // Silently keep official Project Gutenberg CSV catalog fresh (weekly)
-        appScope.launch {
-            runCatching { container.gutenbergCatalogRepository.ensureCatalogFresh(forceRefresh = false) }
-        }
     }
 
     override fun newImageLoader(): ImageLoader {

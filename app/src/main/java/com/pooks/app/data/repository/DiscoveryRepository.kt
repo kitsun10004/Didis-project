@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class DiscoveryRepository(
     private val openLibraryApi: OpenLibraryApi,
@@ -34,7 +35,7 @@ class DiscoveryRepository(
     suspend fun getPopularBooks(
         genre: BookGenre? = null,
         page: Int = 0,
-        pageSize: Int = 20,
+        pageSize: Int = 32,
         freeOnly: Boolean = false
     ): Result<List<DiscoveryBook>> = withContext(Dispatchers.IO) {
         try {
@@ -43,29 +44,34 @@ class DiscoveryRepository(
                 .flatMap { listOfNotNull(it.id, it.openLibraryKey, it.isbn) }
                 .toSet()
 
-            if (freeOnly) {
-                val query = genre?.displayName ?: "classic literature"
-                val pg = gutenbergRepository.search(query, limit = pageSize * (page + 1))
-                    .drop(page * pageSize)
-                    .take(pageSize)
-                if (pg.isNotEmpty()) {
-                    return@withContext Result.success(
-                        pg.map { entry ->
-                            DiscoveryBook(
-                                id = "pg_${entry.gutenbergId}",
-                                title = entry.title,
-                                author = entry.authors,
-                                publishedYear = entry.issuedDate?.take(4),
-                                language = entry.language,
-                                categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
-                                coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
-                                source = BookSource.GUTENBERG,
-                                hasFreeDownload = true,
-                                onShelf = shelfIds.contains("pg_${entry.gutenbergId}")
-                            )
-                        }
-                    )
-                }
+            // Gutendex is the primary catalogue; Open Library is the fallback.
+            val pgResult = runCatching {
+                gutenbergRepository.search(
+                    query = null,
+                    topic = genre?.apiQuery?.substringAfter("subject:") ?: "classics",
+                    page = page,
+                    pageSize = pageSize,
+                    sort = "popular"
+                )
+            }
+            val pg = pgResult.getOrNull().orEmpty()
+            if (pg.isNotEmpty() || freeOnly) {
+                return@withContext Result.success(
+                    pg.map { entry ->
+                        DiscoveryBook(
+                            id = "pg_${entry.gutenbergId}",
+                            title = entry.title,
+                            author = entry.authors,
+                            publishedYear = entry.issuedDate?.take(4),
+                            language = entry.language,
+                            categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+                            coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
+                            source = BookSource.GUTENBERG,
+                            hasFreeDownload = true,
+                            onShelf = shelfIds.contains("pg_${entry.gutenbergId}")
+                        )
+                    }
+                )
             }
 
             // Open Library subject rankings (no API key required)
@@ -135,7 +141,7 @@ class DiscoveryRepository(
     suspend fun searchBooks(
         query: String,
         page: Int = 0,
-        pageSize: Int = 20,
+        pageSize: Int = 32,
         freeOnly: Boolean = false
     ): Result<List<DiscoveryBook>> = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
@@ -144,29 +150,64 @@ class DiscoveryRepository(
         val shelfKeys = shelfBooks.flatMap { listOfNotNull(it.id, it.openLibraryKey, it.isbn) }.toSet()
 
         if (freeOnly) {
-            val gutenbergMatches = gutenbergRepository.search(cleanQuery, limit = pageSize * (page + 1))
-                .drop(page * pageSize)
-                .take(pageSize)
-                .map { entry ->
-                    DiscoveryBook(
-                        id = "pg_${entry.gutenbergId}",
-                        title = entry.title,
-                        author = entry.authors,
-                        publishedYear = entry.issuedDate?.take(4),
-                        language = entry.language,
-                        categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
-                        coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
-                        source = BookSource.GUTENBERG,
-                        hasFreeDownload = true,
-                        onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
-                    )
-                }
-            if (gutenbergMatches.isNotEmpty()) {
-                return@withContext Result.success(gutenbergMatches)
+            val pgResult = runCatching {
+                gutenbergRepository.search(
+                    query = cleanQuery,
+                    page = page,
+                    pageSize = pageSize
+                )
             }
+            return@withContext pgResult.fold(
+                onSuccess = { entries ->
+                    Result.success(entries.map { entry ->
+                        DiscoveryBook(
+                            id = "pg_${entry.gutenbergId}",
+                            title = entry.title,
+                            author = entry.authors,
+                            publishedYear = entry.issuedDate?.take(4),
+                            language = entry.language,
+                            categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+                            coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
+                            source = BookSource.GUTENBERG,
+                            hasFreeDownload = true,
+                            onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
+                        )
+                    })
+                },
+                onFailure = { error -> Result.failure(error) }
+            )
         }
 
-        // Primary: Open Library Search API (free, no API key required)
+        // Search Gutendex first so Project Gutenberg is the primary catalogue.
+        // Remove Open Library's inauthor: operator before sending the query to Gutendex.
+        val gutendexQuery = cleanQuery
+            .replace(Regex("(?i)inauthor:"), "")
+            .replace("\"", "")
+            .trim()
+        val pgResult = runCatching {
+            gutenbergRepository.search(
+                query = gutendexQuery,
+                page = page,
+                pageSize = pageSize
+            )
+        }
+        val pgMatches = pgResult.getOrNull().orEmpty().map { entry ->
+            DiscoveryBook(
+                id = "pg_${entry.gutenbergId}",
+                title = entry.title,
+                author = entry.authors,
+                publishedYear = entry.issuedDate?.take(4),
+                language = entry.language,
+                categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+                coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
+                source = BookSource.GUTENBERG,
+                hasFreeDownload = true,
+                onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
+            )
+        }
+        if (pgMatches.isNotEmpty()) return@withContext Result.success(pgMatches)
+
+        // Open Library is the secondary catalogue for titles outside Gutenberg.
         val olResult = runCatching {
             val resp = openLibraryApi.search(
                 query = cleanQuery,
@@ -199,33 +240,9 @@ class DiscoveryRepository(
             }
         }
         val olList = olResult.getOrNull().orEmpty()
-        if (olList.isNotEmpty()) {
-            return@withContext Result.success(olList)
-        }
+        if (olList.isNotEmpty()) return@withContext Result.success(olList)
 
-        // Fallback to local Gutenberg FTS catalog if offline or Open Library had no matches
-        val pgFallback = gutenbergRepository.search(cleanQuery, limit = pageSize * (page + 1))
-            .drop(page * pageSize)
-            .take(pageSize)
-            .map { entry ->
-                DiscoveryBook(
-                    id = "pg_${entry.gutenbergId}",
-                    title = entry.title,
-                    author = entry.authors,
-                    publishedYear = entry.issuedDate?.take(4),
-                    language = entry.language,
-                    categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
-                    coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
-                    source = BookSource.GUTENBERG,
-                    hasFreeDownload = true,
-                    onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
-                )
-            }
-        if (pgFallback.isNotEmpty()) {
-            return@withContext Result.success(pgFallback)
-        }
-
-        val err = olResult.exceptionOrNull()
+        val err = pgResult.exceptionOrNull() ?: olResult.exceptionOrNull()
         if (err != null) Result.failure(err) else Result.success(emptyList())
     }
 
@@ -275,6 +292,26 @@ class DiscoveryRepository(
                 } ?: cachedDto?.toDomain()
                     ?: return@withContext Result.failure(IllegalStateException("Book details not available"))
 
+                // Gutenberg detail already has authoritative metadata and official formats.
+                // Return it immediately instead of waiting for unrelated catalogue providers.
+                if (bookId.startsWith("pg_") || baseDetail.source == BookSource.GUTENBERG) {
+                    val fastDetail = baseDetail.copy(
+                        downloadOptions = baseDetail.downloadOptions.distinctBy {
+                            "${it.source}_${it.format}_${it.downloadUrl}"
+                        }
+                    )
+                    runCatching {
+                        cacheDao.saveCachedBookInfo(
+                            CachedBookInfoEntity(
+                                fastDetail.id,
+                                detailAdapter.toJson(CachedBookDetailDto.fromDomain(fastDetail))
+                            )
+                        )
+                    }
+                    return@withContext Result.success(fastDetail)
+                }
+
+                // For non-Gutenberg books, check Gutenberg first; it is the preferred free source.
                 // Find reliable free download options across Gutenberg CSV FTS, Standard Ebooks OPDS, Wikisource
                 val downloadOptions = coroutineScope {
                     val pgDeferred = async {
@@ -404,25 +441,36 @@ class DiscoveryRepository(
 
     private suspend fun fetchGutenbergDetail(pgIdStr: String, seed: DiscoveryBook?): BookDetail? {
         val pgId = pgIdStr.toIntOrNull() ?: return null
-        val dl = DownloadOption(
-            id = "pg_$pgId",
-            source = BookSource.GUTENBERG,
-            format = BookFormat.EPUB,
-            downloadUrl = GutenbergCatalogRepository.officialEpubUrl(pgId),
-            title = seed?.title ?: "Project Gutenberg #$pgId",
-            author = seed?.author ?: "Unknown",
-            language = seed?.language ?: "en"
-        )
+        // Search cards already contain usable metadata; don't hold the detail screen
+        // hostage to a slow metadata endpoint. The official EPUB URL remains available.
+        val remote = withTimeoutOrNull(3_000L) { gutenbergRepository.getBook(pgId) }
+        val dl = remote?.let(gutenbergRepository::downloadOptions).orEmpty().ifEmpty {
+            listOf(
+                DownloadOption(
+                    id = "pg_${pgId}_epub",
+                    source = BookSource.GUTENBERG,
+                    format = BookFormat.EPUB,
+                    downloadUrl = GutenbergCatalogRepository.officialEpubUrl(pgId),
+                    title = seed?.title ?: "Project Gutenberg #$pgId",
+                    author = seed?.author ?: "Unknown",
+                    language = seed?.language ?: "en"
+                )
+            )
+        }
+        val author = remote?.authors?.joinToString(", ") { it.name }
+            ?.takeIf { it.isNotBlank() } ?: seed?.author ?: "Unknown"
         return BookDetail(
             id = "pg_$pgId",
-            title = seed?.title ?: "Project Gutenberg #$pgId",
-            author = seed?.author ?: "Unknown",
+            title = remote?.title?.takeIf { it.isNotBlank() } ?: seed?.title ?: "Project Gutenberg #$pgId",
+            author = author,
+            description = remote?.let(gutenbergRepository::description) ?: seed?.description,
             publishedYear = seed?.publishedYear,
-            language = seed?.language ?: "en",
-            categories = seed?.categories.orEmpty(),
-            coverUrl = "https://www.gutenberg.org/cache/epub/$pgId/pg$pgId.cover.medium.jpg",
+            language = remote?.languages?.firstOrNull() ?: seed?.language ?: "en",
+            categories = remote?.subjects?.take(5) ?: seed?.categories.orEmpty(),
+            coverUrl = remote?.let(gutenbergRepository::coverUrl) ?: seed?.coverUrl
+                ?: "https://www.gutenberg.org/cache/epub/$pgId/pg$pgId.cover.medium.jpg",
             source = BookSource.GUTENBERG,
-            downloadOptions = listOf(dl)
+            downloadOptions = dl
         )
     }
 }

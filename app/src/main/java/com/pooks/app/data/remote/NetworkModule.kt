@@ -38,6 +38,14 @@ object NetworkModule {
             .build()
     }
 
+    fun createGutendexApi(client: OkHttpClient, moshi: Moshi): GutendexApi =
+        Retrofit.Builder()
+            .baseUrl("https://gutendex.com/")
+            .client(client)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(GutendexApi::class.java)
+
     fun createOpenLibraryApi(client: OkHttpClient, moshi: Moshi): OpenLibraryApi =
         Retrofit.Builder()
             .baseUrl("https://openlibrary.org/")

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 enum class AddBookStep {
     CHOICE,
@@ -100,6 +101,8 @@ class AddBookViewModel(
         activeJob?.cancel()
         activeJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoadingAuthors = true, error = null)
+            // Collapse rapid keystrokes into one catalogue request.
+            delay(250L)
             discoveryRepository.getAuthorsForGenre(genre, query)
                 .onSuccess { list ->
                     _uiState.value = _uiState.value.copy(authors = list, isLoadingAuthors = false)

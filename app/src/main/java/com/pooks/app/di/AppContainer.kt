@@ -23,6 +23,7 @@ class AppContainer(context: Context) {
     val moshi = NetworkModule.createMoshi()
     val okHttpClient = NetworkModule.createOkHttpClient(appContext)
 
+    val gutendexApi = NetworkModule.createGutendexApi(okHttpClient, moshi)
     val openLibraryApi = NetworkModule.createOpenLibraryApi(okHttpClient, moshi)
     val wikisourceApi = NetworkModule.createWikisourceApi(okHttpClient, moshi)
     val standardEbooksClient = StandardEbooksClient(okHttpClient)
@@ -35,9 +36,7 @@ class AppContainer(context: Context) {
     )
 
     val gutenbergCatalogRepository = GutenbergCatalogRepository(
-        gutenbergDao = database.gutenbergDao(),
-        settingsDataStore = settingsDataStore,
-        okHttpClient = okHttpClient
+        gutendexApi = gutendexApi
     )
 
     val discoveryRepository = DiscoveryRepository(
