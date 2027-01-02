@@ -68,7 +68,7 @@ class DiscoveryRepository(
                             categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
                             coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
                             source = BookSource.GUTENBERG,
-                            hasFreeDownload = true,
+                            hasFreeDownload = false,
                             onShelf = shelfIds.contains("pg_${entry.gutenbergId}")
                         )
                     }
@@ -207,7 +207,7 @@ class DiscoveryRepository(
                                 categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
                                 coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
                                 source = BookSource.GUTENBERG,
-                                hasFreeDownload = true,
+                                hasFreeDownload = false,
                                 onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
                             )
                         }
@@ -278,7 +278,7 @@ class DiscoveryRepository(
                             categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
                             coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
                             source = BookSource.GUTENBERG,
-                            hasFreeDownload = true,
+                            hasFreeDownload = false,
                             onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
                         )
                     })
@@ -310,7 +310,7 @@ class DiscoveryRepository(
                 categories = entry.subjects.split(";").map { it.trim() }.filter { it.isNotEmpty() }.take(3),
                 coverUrl = "https://www.gutenberg.org/cache/epub/${entry.gutenbergId}/pg${entry.gutenbergId}.cover.medium.jpg",
                 source = BookSource.GUTENBERG,
-                hasFreeDownload = true,
+                hasFreeDownload = false,
                 onShelf = shelfKeys.contains("pg_${entry.gutenbergId}")
             )
         }
