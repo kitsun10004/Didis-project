@@ -37,8 +37,8 @@ class GutenbergCatalogRepository(
         languages: String? = null
     ): List<GutenbergEntryEntity> = withContext(Dispatchers.IO) {
         val response = gutendexApi.getBooks(
-            search = query?.trim()?.takeIf(String::isNotEmpty),
-            topic = topic?.trim()?.takeIf(String::isNotEmpty),
+            search = query?.trim()?.takeIf { it.isNotEmpty() },
+            topic = topic?.trim()?.takeIf { it.isNotEmpty() },
             languages = languages,
             sort = sort,
             page = (page + 1).coerceAtLeast(1)
@@ -133,5 +133,5 @@ class GutenbergCatalogRepository(
             ?: "https://www.gutenberg.org/cache/epub/${book.id}/pg${book.id}.cover.medium.jpg"
 
     fun description(book: GutendexBook): String? =
-        book.summaries.firstOrNull()?.takeIf(String::isNotBlank)
+        book.summaries.firstOrNull()?.takeIf { it.isNotBlank() }
 }
