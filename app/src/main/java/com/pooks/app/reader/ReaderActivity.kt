@@ -297,7 +297,14 @@ class ReaderActivity : FragmentActivity() {
                             FrameLayout(ctx).apply {
                                 id = CONTAINER_VIEW_ID
                                 fragmentContainer = this
-                                attachNavigatorFragment(state, settings)
+                                // Compose creates AndroidView before the view is attached to
+                                // the window. FragmentManager cannot resolve the container ID
+                                // until attachment, so defer the synchronous transaction.
+                                post {
+                                    if (isAttachedToWindow) {
+                                        attachNavigatorFragment(state, settings)
+                                    }
+                                }
                             }
                         }
                     )
