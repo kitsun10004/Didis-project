@@ -34,7 +34,7 @@ class DiscoveryRepository(
     suspend fun getPopularBooks(
         genre: BookGenre? = null,
         page: Int = 0,
-        pageSize: Int = 20,
+        pageSize: Int = 32,
         freeOnly: Boolean = false
     ): Result<List<DiscoveryBook>> = withContext(Dispatchers.IO) {
         try {
@@ -140,7 +140,7 @@ class DiscoveryRepository(
     suspend fun searchBooks(
         query: String,
         page: Int = 0,
-        pageSize: Int = 20,
+        pageSize: Int = 32,
         freeOnly: Boolean = false
     ): Result<List<DiscoveryBook>> = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
@@ -291,6 +291,26 @@ class DiscoveryRepository(
                 } ?: cachedDto?.toDomain()
                     ?: return@withContext Result.failure(IllegalStateException("Book details not available"))
 
+                // Gutenberg detail already has authoritative metadata and official formats.
+                // Return it immediately instead of waiting for unrelated catalogue providers.
+                if (bookId.startsWith("pg_") || baseDetail.source == BookSource.GUTENBERG) {
+                    val fastDetail = baseDetail.copy(
+                        downloadOptions = baseDetail.downloadOptions.distinctBy {
+                            "${it.source}_${it.format}_${it.downloadUrl}"
+                        }
+                    )
+                    runCatching {
+                        cacheDao.saveCachedBookInfo(
+                            CachedBookInfoEntity(
+                                fastDetail.id,
+                                detailAdapter.toJson(CachedBookDetailDto.fromDomain(fastDetail))
+                            )
+                        )
+                    }
+                    return@withContext Result.success(fastDetail)
+                }
+
+                // For non-Gutenberg books, check Gutenberg first; it is the preferred free source.
                 // Find reliable free download options across Gutenberg CSV FTS, Standard Ebooks OPDS, Wikisource
                 val downloadOptions = coroutineScope {
                     val pgDeferred = async {
