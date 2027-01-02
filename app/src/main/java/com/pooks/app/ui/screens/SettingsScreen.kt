@@ -45,7 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.pooks.app.R
 import com.pooks.app.data.model.AppPreferences
 import com.pooks.app.data.model.ThemeMode
 import com.pooks.app.data.repository.AuthUser
