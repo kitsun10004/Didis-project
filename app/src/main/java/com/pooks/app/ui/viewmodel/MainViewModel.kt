@@ -292,8 +292,10 @@ class MainViewModel(
             _isImporting.value = true
             val result = importManager.finalizeImport(pending, title, author)
             _isImporting.value = false
-            _pendingImport.value = null
             result.onSuccess { book ->
+                // Clear staged state only after the database commit succeeds. On failure
+                // the staged file remains available for a retry.
+                _pendingImport.value = null
                 if (authRepository.currentUser.value != null) {
                     syncRepository.pushBookMetadata(book)
                 }
