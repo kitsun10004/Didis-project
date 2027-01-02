@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import java.io.InterruptedIOException
 
 enum class AddBookStep {
     CHOICE,
@@ -111,10 +112,14 @@ class AddBookViewModel(
                         .onSuccess { list ->
                             _uiState.value = _uiState.value.copy(authors = list, isLoadingAuthors = false)
                         }
-                        .onFailure {
+                        .onFailure { error ->
                             _uiState.value = _uiState.value.copy(
                                 isLoadingAuthors = false,
-                                error = "Couldn't load authors. Check your connection and retry."
+                                error = if (error.isNetworkTimeout()) {
+                                    "Author search timed out. Please retry."
+                                } else {
+                                    "Couldn't load authors. Check your connection and retry."
+                                }
                             )
                         }
                 }
@@ -282,16 +287,20 @@ class AddBookViewModel(
                     _uiState.value = _uiState.value.copy(
                         books = combined,
                         page = page,
-                        canLoadMore = fetched.size >= 15,
+                        canLoadMore = fetched.size >= 32,
                         isLoadingBooks = false,
                         isLoadingMore = false,
                         error = null
                     )
-                }.onFailure {
+                }.onFailure { error ->
                     _uiState.value = _uiState.value.copy(
                         isLoadingBooks = false,
                         isLoadingMore = false,
-                        error = "Couldn't load books right now. Check your connection and retry."
+                        error = if (error.isNetworkTimeout()) {
+                            "Catalogue request timed out. Please retry."
+                        } else {
+                            "Couldn't load books right now. Check your connection and retry."
+                        }
                     )
                 }
             } catch (_: TimeoutCancellationException) {
@@ -303,4 +312,19 @@ class AddBookViewModel(
             }
         }
     }
+}
+
+
+/**
+ * OkHttp call/read timeouts surface as InterruptedIOException (including
+ * SocketTimeoutException), before the surrounding coroutine deadline expires.
+ */
+private fun Throwable.isNetworkTimeout(): Boolean {
+    var current: Throwable? = this
+    val seen = mutableSetOf<Throwable>()
+    while (current != null && seen.add(current)) {
+        if (current is InterruptedIOException) return true
+        current = current.cause
+    }
+    return false
 }
